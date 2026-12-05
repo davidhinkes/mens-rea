@@ -1,0 +1,130 @@
+// The Agent interface: the only thing in the game that talks to a model.
+// SampleAgent uses the artifact's in-app "sample" capability (the player's Claude account).
+// MockAgent stands in when Claude isn't available (local dev, headless tests).
+
+export type Tier = "quick" | "default" | "complex";
+export interface Msg { role: "user" | "assistant"; content: string; }
+
+export interface Tool {
+  name: string;
+  description: string;
+  inputSchema?: { type: "object"; properties?: Record<string, unknown>; required?: string[] };
+  execute(input: Record<string, unknown>): unknown;
+}
+
+export interface CallOpts {
+  tier: Tier;
+  tools?: Tool[];
+  onText?: (text: string) => void;
+  signal?: AbortSignal;
+  effort?: "low" | "medium" | "high";
+  /** Hints for MockAgent only. */
+  mock?: { role: string; factIds?: string[] };
+}
+
+export interface Agent {
+  readonly mode: "claude" | "mock";
+  text(input: string | Msg[], opts: CallOpts): Promise<string>;
+  json<T>(input: string | Msg[], opts: CallOpts): Promise<T>;
+}
+
+export class AgentError extends Error {
+  constructor(public code: string, message: string, public partial?: string) { super(message); }
+}
+
+// ---------- in-app Claude ----------
+
+type SampleFn = ((input: string | Msg[], opts?: Record<string, unknown>) => Promise<{ text: string; truncated: boolean }>) & {
+  json: <T>(input: string | Msg[], opts?: Record<string, unknown>) => Promise<T>;
+  limits: () => Promise<{ tools?: unknown }>;
+};
+
+export class SampleAgent implements Agent {
+  readonly mode = "claude" as const;
+  constructor(private sample: SampleFn, public toolsOk: boolean) {}
+
+  private opts(o: CallOpts) {
+    const r: Record<string, unknown> = { modelTier: o.tier };
+    if (o.effort && o.tier !== "quick") r.effort = o.effort;
+    if (o.signal) r.signal = o.signal;
+    if (o.onText) r.onText = ({ text }: { text: string }) => o.onText!(text);
+    if (o.tools?.length) {
+      r.tools = o.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: (i: Record<string, unknown>) => t.execute(i ?? {}) }));
+    } else r.cache = false;
+    return r;
+  }
+
+  async text(input: string | Msg[], o: CallOpts) {
+    try {
+      const { text } = await this.sample(input, this.opts(o));
+      return text;
+    } catch (e) { throw wrap(e); }
+  }
+
+  async json<T>(input: string | Msg[], o: CallOpts) {
+    try { return await this.sample.json<T>(input, this.opts(o)); } catch (e) { throw wrap(e); }
+  }
+}
+
+function wrap(e: unknown) {
+  const x = e as { code?: string; message?: string; text?: string };
+  return new AgentError(x?.code ?? "upstream_error", x?.message ?? String(e), x?.text);
+}
+
+// ---------- offline stand-in ----------
+
+const MOCK_LINES: Record<string, string[]> = {
+  character: [
+    "*shifts in the chair* I already told the police everything. What do you want from me?",
+    "Look, I don't know what you're getting at. Ask me something straight.",
+    "*long pause* Fine. Maybe there's more to it. Not that anyone asked.",
+  ],
+  voice: ["Suspicion: That pause was a second too long.", "Empathy: They're scared, not hostile. Go gently."],
+};
+
+export class MockAgent implements Agent {
+  readonly mode = "mock" as const;
+  private n = 0;
+
+  async text(_input: string | Msg[], o: CallOpts) {
+    const role = o.mock?.role ?? "character";
+    if (role === "character" && o.tools) {
+      const reveal = o.tools.find((t) => t.name === "reveal_fact");
+      const id = o.mock?.factIds?.[this.n % Math.max(1, o.mock.factIds.length)];
+      if (reveal && id) await reveal.execute({ fact_id: id });
+    }
+    const pool = MOCK_LINES[role] ?? ["(Claude is offline. This is placeholder text.)"];
+    const t = pool[this.n++ % pool.length];
+    await new Promise((r) => setTimeout(r, 120));
+    o.onText?.(t);
+    return t;
+  }
+
+  async json<T>(_input: string | Msg[], o: CallOpts): Promise<T> {
+    await new Promise((r) => setTimeout(r, 150));
+    const role = o.mock?.role;
+    if (role === "evaluator") return { score: 3, legal_basis: 1, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "Offline mode: every argument scores 3." } as T;
+    if (role === "ruling") return { prosecutor: "The Crown opposes, Your Honor.", judge: "I've heard enough. My ruling stands as entered." } as T;
+    if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
+    return { line: "(placeholder)" } as T;
+  }
+}
+
+// ---------- discovery ----------
+
+declare global { interface Window { claude?: { use(name: string): Promise<unknown> } } }
+
+export async function getCapability<T>(name: string): Promise<T | null> {
+  try {
+    if (!window.claude?.use) return null;
+    return ((await window.claude.use(name)) as T) ?? null;
+  } catch { return null; }
+}
+
+export async function getAgent(): Promise<Agent> {
+  const sample = await getCapability<SampleFn>("sample");
+  if (!sample) return new MockAgent();
+  let toolsOk = false;
+  try { toolsOk = !!(await sample.limits())?.tools; } catch { /* no tools */ }
+  return new SampleAgent(sample, toolsOk);
+}

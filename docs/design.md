@@ -1,0 +1,61 @@
+# Mens Rea — design snapshot
+
+The living design doc is in Notion ("Mens Rea — Legal CRPG Design Notes"). This file is a
+condensed snapshot of what the code implements. Requirement and decision ids (R#, D#)
+match Notion.
+
+## Requirements
+
+| ID | Requirement |
+| --- | --- |
+| R1 | Phone-first website, also works on a laptop |
+| R2 | Input is text; voice comes from the phone keyboard's dictation |
+| R3 | AI agents play every character; conversations are open-ended |
+| R4 | Engine owns facts, dice and outcomes; AI owns words and argument scores |
+| R5 | Cases are AI-generated, complete and locked before play |
+| R6 | State is persistent; case files, documents and transcripts never change once written |
+| R7 | The player's own Claude account pays for now; a hosted version must stay possible |
+| R8 | Classic Western CRPG look and feel |
+| R9 | Cheap by default: most calls on the cheapest model |
+| R10 | Full lifecycle: intake, discovery, motions, plea, trial, verdict |
+
+## Key decisions
+
+- D12 First build: one short case through all six phases (~20 minutes).
+- D13 Tone: grounded, a little grim, occasionally funny, real moral choices.
+- D14 Portraits: stylized duotone portraits drawn in code.
+- D15 Input: free typing; buttons only when a simple answer is expected.
+- D17 Audience: adults.
+- D18 Difficulty: fair but tough; a lesser charge or lighter sentence for a guilty client is a win.
+- D19 Protagonist: enter a name, pick a backstory; backstories change odds.
+
+## Case lifecycle
+
+1. **Intake** — pick a client from the board, interview them (they may lie).
+2. **Discovery** — spend time blocks interviewing witnesses and following leads (some cost
+   money). Facts found go on the case board and weaken prosecution evidence.
+3. **Pretrial motions** — argue a motion; the evaluator scores it; d20 + skill + modifier
+   vs the motion's difficulty decides the ruling.
+4. **Plea bargaining** — the offer follows case strength; one counter-argument can improve
+   it a tier; the client decides with your advice.
+5. **Trial** — opening (sets jury mood), cross-examination of prosecution witnesses
+   (facts revealed in court lower strength), closing (counts double).
+6. **Verdict** — d20 + closing modifier + jury mood vs 4 + strength ÷ 5.
+
+## Scoring (first drafts)
+
+- Case strength 0–100 = sum of active evidence weights. Suppressed items count 0; each
+  finding that undercuts an item halves it (max twice).
+- Argument score 1–5 → modifier −3, −1, 0, +2, +4. Trial arguments shift strength by
+  (score − 3) × 3; the closing counts double.
+- Checks: d20 + skill (0–5) + modifiers ≥ difficulty.
+- Verdict: ≥ DC + 5 full acquittal; ≥ DC acquittal on the main charge (lesser charge
+  if the case has one); DC − 1 or − 2 hung jury; lower is guilty as charged.
+
+## Harness
+
+The game is its own agent harness. Each call is rebuilt from engine state: role rules,
+world and legal code, character card, unlocked facts, scene, recent transcript, the
+player's line. Character agents get tools (`reveal_fact`, `adjust_attitude`,
+`offer_choices`); the engine validates every call. The evaluator returns JSON scored
+against a fixed rubric and never sees the hidden truth.

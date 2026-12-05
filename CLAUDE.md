@@ -1,0 +1,68 @@
+# Mens Rea
+
+A legal-procedural CRPG in the spirit of Disco Elysium. You play a struggling criminal
+defense lawyer in Port Varrow, an invented rain-soaked harbor city with its own legal code.
+AI agents play every client, witness, prosecutor and judge, plus the skill "voices" in
+your head. You take each case through intake, discovery, pretrial motions, plea
+bargaining, trial and verdict.
+
+Full design: `docs/design.md` (snapshot). The living design doc is in Notion:
+"Mens Rea — Legal CRPG Design Notes" (Projects / Tech Projects).
+
+## The one rule
+
+**The engine owns the facts; agents own the words.** An agent may never invent evidence,
+decide a dice check, or change an outcome. Facts reach the player only through the
+`reveal_fact` tool, and the engine decides whether a fact can come out. Agents never see
+a case's hidden truth, only the facts the engine lets that character know.
+
+## Stack
+
+- TypeScript, Vite, plain DOM (no framework). Phone-first layout.
+- Published as a Claude artifact. AI calls use the artifact `sample` capability
+  (the player's own Claude account pays). Saves use the artifact `db` capability
+  (private per-player subtree `data/users/<id>/`), with a localStorage fallback.
+- If `sample` is unavailable (local dev, headless tests) the game runs on `MockAgent`
+  with placeholder dialogue so every screen can still be exercised.
+
+## Layout
+
+```
+src/engine/    pure game logic: types, legal code, dice, case strength, phases, validator
+src/harness/   Agent interface, SampleAgent (in-app Claude), MockAgent, prompts, conversation loop
+src/store/     Store interface: DbStore (artifact db) and LocalStore
+src/ui/        screens, dialogue, dice overlay, portraits, rain, styles
+content/       handwritten cases and the legal code (JSON)
+tests/         vitest unit tests for the engine
+docs/          design snapshot
+```
+
+## Commands
+
+- `npm run dev` — local dev server (MockAgent)
+- `npm test` — engine unit tests
+- `npm run build` — typecheck + build to `dist/` (publish `dist/` as the artifact)
+
+## Models (see `src/harness/models.ts`)
+
+| Role | In-app tier | API model (later) |
+| --- | --- | --- |
+| Witnesses, clients, police, inner voices, narration | quick | claude-haiku-5-5 |
+| Argument evaluator, case generator | default | claude-sonnet-5-5 |
+
+Keep most calls on `quick` (cheap, ~1 s per tool round). `default` thinks first and can
+take 5–60 s, so use it only where judgment matters and show progress while it runs.
+
+## Conventions
+
+- Engine code is pure and unit-tested; UI never mutates game state directly, it calls
+  engine functions.
+- Case files are validated (`src/engine/validate.ts`) before they reach the board, and
+  never edited after that.
+- Transcripts and legal documents are append-only.
+- Everything shown to the player from a model, the db or a case file is text: set it with
+  `textContent` or escape it.
+- Tone (D13): grounded with some grimness, occasional humor, real moral dilemmas. Adult
+  audience (D17). Difficulty (D18): fair but tough; a better outcome for a guilty client
+  counts as a win.
+- Numbers in `src/engine/rules.ts` are first drafts for tuning.

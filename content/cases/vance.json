@@ -1,0 +1,413 @@
+{
+  "id": "vance",
+  "title": "The Crown v. Ruth Vance",
+  "type": "shoplifting turned robbery",
+  "blurb": "A retired ferry cook grabbed antibiotics off a pharmacy shelf. The guard says she shoved him. Now it's a felony.",
+  "setting": "Hollis Market, Quay Street, 9:40 on a wet Tuesday night. Ruth Vance, 61, walked out of the pharmacy aisle with two boxes of amoxicillin in her coat. Store guard Dale Briggs stopped her at the door. Briggs says she shoved him and he fell, spraining his wrist. Officer Lena Doyle arrested Vance and took a statement at the Quay Street station.",
+  "clientId": "ruth",
+  "charge": {
+    "code": "PV-12.2",
+    "name": "Robbery in the second degree"
+  },
+  "lesserCharge": {
+    "code": "PV-12.1",
+    "name": "Petty theft"
+  },
+  "truth": "Ruth took the antibiotics for her grandson Eli, 7, who has a chest infection; her pension ran out and the clinic wanted cash. At the door Briggs grabbed her by the coat collar and yanked; the floor near aisle 4 had just been mopped, and both went down. She never pushed him. Briggs had been fired from a previous security job for roughing up a teenager. After the incident he asked the manager, Priya Hale, to 'lose' the aisle 4 camera footage because it showed him grabbing a pensioner; she let the footage be overwritten and logged the camera as broken, though the maintenance log shows it working. At the station Officer Doyle started questioning Ruth before giving the custody warning, because the sergeant wanted the paperwork done before shift change.",
+  "characters": [
+    {
+      "id": "ruth",
+      "name": "Ruth Vance",
+      "role": "client, retired ferry cook",
+      "side": "client",
+      "age": 61,
+      "personality": "Proud, dry, ashamed and hiding it behind briskness. Cooked on the Varrow ferries for thirty years.",
+      "voice": "Short sentences, ferry slang, calls the lawyer 'love' once she warms up. Never cries in front of anyone.",
+      "wants": "To keep her grandson out of this and not go to prison. She'd rather plead to something small than drag Eli's name into court.",
+      "hides": "That she did take the pills, and why. She is embarrassed about the money and scared social services will look at Eli's home.",
+      "startAttitude": 0,
+      "dockSide": true,
+      "portraitSeed": 11,
+      "interviewCost": 0
+    },
+    {
+      "id": "briggs",
+      "name": "Dale Briggs",
+      "role": "store security guard",
+      "side": "prosecution",
+      "age": 44,
+      "personality": "Thick-necked, defensive, wants to be seen as the hero who stopped a thief. Quick to anger when doubted.",
+      "voice": "Cop-show phrasing, 'the suspect', 'at that time'. Gets loud when cornered.",
+      "wants": "To come off as a professional who was assaulted on the job, and to keep his new job.",
+      "hides": "How he grabbed her, his past at his old job, and what happened to the footage.",
+      "startAttitude": -1,
+      "portraitSeed": 23,
+      "testifies": true
+    },
+    {
+      "id": "doyle",
+      "name": "Officer Lena Doyle",
+      "role": "arresting officer",
+      "side": "prosecution",
+      "age": 29,
+      "personality": "Earnest, tired, three years on the job. Not a bad cop; a cop with a bad sergeant.",
+      "voice": "Clipped and procedural, softens when treated decently.",
+      "wants": "To close the file and not get in trouble.",
+      "hides": "That she questioned Ruth before giving the custody warning because the sergeant was rushing her.",
+      "startAttitude": 0,
+      "portraitSeed": 37,
+      "testifies": true
+    },
+    {
+      "id": "teo",
+      "name": "Teo Marsh",
+      "role": "stock clerk at Hollis Market",
+      "side": "neutral",
+      "age": 19,
+      "personality": "Nervous kid, likes Ruth, afraid of Briggs and of losing the job.",
+      "voice": "Rambling, says 'like' a lot, trails off.",
+      "wants": "To not get involved, and to not get fired.",
+      "hides": "What he saw at the door, because Briggs is his co-worker.",
+      "startAttitude": 0,
+      "dockSide": true,
+      "portraitSeed": 41
+    },
+    {
+      "id": "priya",
+      "name": "Priya Hale",
+      "role": "night manager at Hollis Market",
+      "side": "neutral",
+      "age": 38,
+      "personality": "Polished, careful, thinking about her own liability every second.",
+      "voice": "Corporate politeness with an edge. Answers questions with questions.",
+      "wants": "For this to go away without the store being sued.",
+      "hides": "What happened to the camera footage and who asked for it.",
+      "startAttitude": -1,
+      "portraitSeed": 53
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev_statement",
+      "name": "Station statement of Ruth Vance",
+      "description": "Typed statement signed by the accused at Quay Street station: 'I took them, I'm sorry. I pushed him to get out the door.'",
+      "weight": 25
+    },
+    {
+      "id": "ev_guard",
+      "name": "Witness statement of Dale Briggs",
+      "description": "Briggs states the accused shoved him with both hands at the exit, causing him to fall.",
+      "weight": 25
+    },
+    {
+      "id": "ev_goods",
+      "name": "Recovered goods and inventory record",
+      "description": "Two boxes of amoxicillin (value 84 crowns) recovered from the accused's coat; pharmacy inventory confirms they were unpaid.",
+      "weight": 20
+    },
+    {
+      "id": "ev_injury",
+      "name": "Urgent care report",
+      "description": "Sprained left wrist, Dale Briggs, treated 11:15 pm the same night.",
+      "weight": 10
+    }
+  ],
+  "facts": [
+    {
+      "id": "f_took",
+      "topic": "whether she really took the pills",
+      "text": "Ruth admits to you she took the antibiotics. She meant to keep them.",
+      "knownBy": [
+        "ruth"
+      ],
+      "unlock": {
+        "attitude": 1,
+        "check": {
+          "skill": "empathy",
+          "dc": 11
+        }
+      },
+      "helpsDefense": false
+    },
+    {
+      "id": "f_eli",
+      "topic": "who the pills were for",
+      "text": "The pills were for Ruth's grandson Eli, 7, who has a chest infection. Her pension had run out and the clinic wanted cash.",
+      "knownBy": [
+        "ruth"
+      ],
+      "unlock": {
+        "attitude": 2,
+        "check": {
+          "skill": "empathy",
+          "dc": 13
+        },
+        "shown": [
+          "f_took"
+        ]
+      },
+      "helpsDefense": true
+    },
+    {
+      "id": "f_no_warning",
+      "topic": "how the station questioning went",
+      "text": "Officer Doyle started asking Ruth questions at the station before telling her she could stay silent or have a lawyer.",
+      "knownBy": [
+        "ruth",
+        "doyle"
+      ],
+      "unlock": {
+        "attitude": 1,
+        "check": {
+          "skill": "suspicion",
+          "dc": 12
+        }
+      },
+      "helpsDefense": true
+    },
+    {
+      "id": "f_sergeant",
+      "topic": "why the warning came late",
+      "text": "Doyle admits the sergeant told her to get the statement signed before shift change, and the warning came after the questions.",
+      "knownBy": [
+        "doyle"
+      ],
+      "unlock": {
+        "shown": [
+          "f_no_warning"
+        ],
+        "check": {
+          "skill": "composure",
+          "dc": 13
+        }
+      },
+      "undercuts": [
+        "ev_statement"
+      ],
+      "helpsDefense": true
+    },
+    {
+      "id": "f_grab",
+      "topic": "what happened at the door",
+      "text": "Teo saw Briggs grab Ruth by the coat collar and yank her backward before anyone fell.",
+      "knownBy": [
+        "teo",
+        "ruth"
+      ],
+      "unlock": {
+        "attitude": 2,
+        "check": {
+          "skill": "empathy",
+          "dc": 12
+        }
+      },
+      "undercuts": [
+        "ev_guard"
+      ],
+      "helpsDefense": true
+    },
+    {
+      "id": "f_wet_floor",
+      "topic": "the floor by the exit",
+      "text": "The floor by the exit had been mopped minutes before; there was no wet-floor sign out. Both of them slipped.",
+      "knownBy": [
+        "teo",
+        "lead:scene"
+      ],
+      "unlock": {
+        "attitude": 0
+      },
+      "undercuts": [
+        "ev_guard",
+        "ev_injury"
+      ],
+      "helpsDefense": true
+    },
+    {
+      "id": "f_briggs_prior",
+      "topic": "the guard's past",
+      "text": "Briggs was fired from Dockside Security two years ago for roughing up a 16-year-old shoplifter.",
+      "knownBy": [
+        "lead:history"
+      ],
+      "undercuts": [
+        "ev_guard"
+      ],
+      "helpsDefense": true
+    },
+    {
+      "id": "f_camera_log",
+      "topic": "whether the aisle 4 camera worked",
+      "text": "The store's camera maintenance log shows the aisle 4 camera working normally that night and the next morning.",
+      "knownBy": [
+        "lead:maintenance",
+        "priya"
+      ],
+      "unlock": {
+        "check": {
+          "skill": "suspicion",
+          "dc": 14
+        }
+      },
+      "helpsDefense": true
+    },
+    {
+      "id": "f_footage",
+      "topic": "what happened to the footage",
+      "text": "Priya admits Briggs asked her to 'lose' the aisle 4 footage, and she let it be overwritten.",
+      "knownBy": [
+        "priya"
+      ],
+      "unlock": {
+        "shown": [
+          "f_camera_log",
+          "f_grab"
+        ],
+        "check": {
+          "skill": "suspicion",
+          "dc": 16
+        }
+      },
+      "undercuts": [
+        "ev_guard"
+      ],
+      "helpsDefense": true
+    }
+  ],
+  "leads": [
+    {
+      "id": "scene",
+      "label": "Walk the exit at Hollis Market at closing time",
+      "blocks": 1,
+      "money": 0,
+      "reveals": [
+        "f_wet_floor"
+      ]
+    },
+    {
+      "id": "maintenance",
+      "label": "Subpoena the store's camera maintenance log",
+      "blocks": 1,
+      "money": 100,
+      "reveals": [
+        "f_camera_log"
+      ]
+    },
+    {
+      "id": "history",
+      "label": "Dig into the guard's work history",
+      "blocks": 1,
+      "money": 150,
+      "reveals": [
+        "f_briggs_prior"
+      ],
+      "check": {
+        "skill": "suspicion",
+        "dc": 10
+      },
+      "failText": "Dockside Security won't say why he left. Nobody you call remembers him, or wants to."
+    }
+  ],
+  "motions": [
+    {
+      "id": "m_suppress",
+      "name": "Motion to suppress the station statement",
+      "summary": "Exclude Ruth's signed statement because she was questioned before the custody warning.",
+      "rule": "PV-3",
+      "difficulty": 2,
+      "supportedBy": [
+        "f_no_warning",
+        "f_sergeant"
+      ],
+      "effects": [
+        {
+          "kind": "suppress",
+          "evidenceId": "ev_statement"
+        }
+      ]
+    },
+    {
+      "id": "m_footage",
+      "name": "Motion for a lost-evidence instruction",
+      "summary": "Ask the court to tell the jury to assume the missing footage would have favored Ruth.",
+      "rule": "PV-7",
+      "difficulty": 4,
+      "supportedBy": [
+        "f_camera_log",
+        "f_footage"
+      ],
+      "effects": [
+        {
+          "kind": "strength",
+          "amount": -10
+        },
+        {
+          "kind": "jury",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "m_dismiss",
+      "name": "Motion to dismiss the robbery count",
+      "summary": "The force came from the guard, not Ruth, so the robbery element fails; only petty theft can stand.",
+      "rule": "PV-12.2",
+      "difficulty": 6,
+      "supportedBy": [
+        "f_grab",
+        "f_wet_floor"
+      ],
+      "effects": [
+        {
+          "kind": "reduce_charge"
+        }
+      ]
+    }
+  ],
+  "pleaTiers": [
+    {
+      "minStrength": 70,
+      "terms": "Plead guilty to robbery in the second degree. Eighteen months, the Crown asks for half suspended.",
+      "rating": 0
+    },
+    {
+      "minStrength": 45,
+      "terms": "Plead guilty to petty theft. Ninety days in the Quay Street women's unit.",
+      "rating": 1
+    },
+    {
+      "minStrength": 20,
+      "terms": "Plead guilty to petty theft. Time served and 84 crowns restitution.",
+      "rating": 2
+    },
+    {
+      "minStrength": 0,
+      "terms": "The Crown drops the robbery count. Petty theft diverted to the community court: no conviction if she stays out of trouble for a year.",
+      "rating": 3
+    }
+  ],
+  "outcomes": {
+    "acquittal": "Not guilty. Ruth walks out onto Quay Street in the rain with her coat collar turned up. She doesn't thank you; she squeezes your arm hard enough to hurt.",
+    "lesser": "Not guilty of robbery. Guilty of petty theft. The judge gives her sixty days, suspended, and restitution. Ruth goes home to Eli.",
+    "hung": "The jury can't agree. The Crown, tired of the case, offers petty theft with time served. Ruth takes it.",
+    "guilty": "Guilty of robbery in the second degree. Eighteen months. Ruth asks you to call her neighbor about Eli."
+  },
+  "prosecutor": {
+    "name": "Crown Attorney Malcolm Strand",
+    "style": "Silver-haired, polite, merciless with numbers. Treats every case as a stat on his wall.",
+    "portraitSeed": 67
+  },
+  "judge": {
+    "name": "Judge Imelda Okafor",
+    "temperament": "Sharp, impatient with theatrics, a stickler for procedure. Respects lawyers who cite the code.",
+    "portraitSeed": 71
+  },
+  "fee": {
+    "appointed": true,
+    "retainer": 300,
+    "bonusFull": 0,
+    "bonusPartial": 0
+  },
+  "blocks": 4,
+  "difficulty": 1
+}

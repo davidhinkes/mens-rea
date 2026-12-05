@@ -1,0 +1,207 @@
+// Core data model. A CaseFile is written once (by hand or by the generator),
+// validated, then locked. CaseProgress is the mutable play state for one case.
+
+export type Skill =
+  | "precedent" | "rhetoric" | "suspicion" | "empathy"
+  | "composure" | "memory" | "conscience" | "ambition";
+
+export const SKILLS: Skill[] = [
+  "precedent", "rhetoric", "suspicion", "empathy",
+  "composure", "memory", "conscience", "ambition",
+];
+
+export type Phase = "intake" | "discovery" | "motions" | "plea" | "trial" | "verdict" | "closed";
+export const PHASES: Phase[] = ["intake", "discovery", "motions", "plea", "trial", "verdict"];
+
+/** How a fact can be unlocked. Any one satisfied condition unlocks it. No conditions = freely told. */
+export interface Unlock {
+  attitude?: number;                       // character attitude toward the lawyer >= n
+  check?: { skill: Skill; dc: number };    // player passes a skill check (rolled once per conversation)
+  shown?: string[];                        // player has shown one of these evidence or fact ids
+}
+
+export interface Fact {
+  id: string;
+  topic: string;                // non-spoiling hint, e.g. "what happened at the door"
+  text: string;                 // what the player learns, written as a case-board note
+  knownBy: string[];            // character ids who can reveal it; "lead:<id>" for leads
+  unlock?: Unlock;
+  undercuts?: string[];         // evidence ids this fact weakens
+  helpsDefense: boolean;        // false = damaging to the client (e.g. a confession to you)
+}
+
+export interface Evidence {
+  id: string;
+  name: string;
+  description: string;          // as it appears in the prosecution file
+  weight: number;               // 5..25 contribution to case strength
+}
+
+export interface Character {
+  id: string;
+  name: string;
+  role: string;                 // "client", "stock clerk", "arresting officer", ...
+  side: "client" | "neutral" | "prosecution";
+  age?: number;
+  personality: string;
+  voice: string;                // how they talk
+  wants: string;                // what they want from the conversation
+  hides: string;                // what they are reluctant to say and why (no hidden-truth spoilers)
+  startAttitude: number;        // -3..3
+  dockSide?: boolean;           // dock community member (affects some backstories)
+  portraitSeed: number;
+  testifies?: boolean;          // prosecution witness at trial
+  interviewCost?: number;       // time blocks; default 1 (client = 0)
+}
+
+export interface Lead {
+  id: string;
+  label: string;                // "Subpoena the camera maintenance log"
+  blocks: number;
+  money: number;
+  reveals: string[];            // fact ids (knownBy should include "lead:<id>")
+  check?: { skill: Skill; dc: number };
+  failText?: string;
+}
+
+export type MotionEffect =
+  | { kind: "suppress"; evidenceId: string }
+  | { kind: "strength"; amount: number }           // negative lowers strength
+  | { kind: "reduce_charge" }                      // drop to the lesser charge
+  | { kind: "jury"; amount: number };
+
+export interface MotionDef {
+  id: string;
+  name: string;                 // "Motion to suppress the station-house statement"
+  summary: string;              // one line on what it asks
+  rule: string;                 // legal code rule id, e.g. "PV-3"
+  difficulty: number;           // 0..8 added to base 10
+  supportedBy: string[];        // fact ids; with none found, difficulty +8
+  effects: MotionEffect[];
+}
+
+export interface PleaTier {
+  minStrength: number;          // offer applies when strength >= this
+  terms: string;                // "Plead to petty theft; 90 days, suspended"
+  rating: 0 | 1 | 2 | 3;        // 0 harsh .. 3 excellent (for reputation/fee)
+}
+
+export interface Charge { code: string; name: string; }
+
+export interface CaseFile {
+  id: string;
+  title: string;                // "The People v. Ruth Vance"
+  type: string;                 // shoplifting, assault, ...
+  blurb: string;                // one-line story for the client board
+  setting: string;              // where and when, a short paragraph
+  clientId: string;
+  charge: Charge;
+  lesserCharge?: Charge;
+  truth: string;                // hidden: what really happened (engine + generator only)
+  characters: Character[];
+  evidence: Evidence[];
+  facts: Fact[];
+  leads: Lead[];
+  motions: MotionDef[];
+  pleaTiers: PleaTier[];        // sorted by minStrength descending
+  outcomes: {
+    acquittal: string;
+    lesser: string;
+    hung: string;
+    guilty: string;
+  };
+  prosecutor: { name: string; style: string; portraitSeed: number };
+  judge: { name: string; temperament: string; portraitSeed: number };
+  fee: { appointed: boolean; retainer: number; bonusFull: number; bonusPartial: number };
+  blocks: number;               // discovery time blocks before trial
+  difficulty: 1 | 2 | 3;
+}
+
+export type Speaker =
+  | { kind: "player" }
+  | { kind: "character"; id: string }
+  | { kind: "voice"; skill: Skill }
+  | { kind: "system" }
+  | { kind: "dice" };
+
+export interface Line {
+  speaker: Speaker;
+  text: string;
+  at: number;
+}
+
+export interface DiceResult {
+  label: string;
+  roll: number;
+  mods: { label: string; value: number }[];
+  total: number;
+  dc: number;
+  success: boolean;
+}
+
+export interface LegalDoc {
+  id: string;
+  kind: "file" | "motion" | "ruling" | "offer" | "verdict" | "note";
+  title: string;
+  body: string;
+  at: number;
+}
+
+export interface Conversation {
+  id: string;                   // "<characterId>:<n>"
+  characterId: string;
+  context: "intake" | "interview" | "cross";
+  lines: Line[];
+  questionsLeft?: number;       // cross-examination budget
+}
+
+export interface CaseProgress {
+  caseId: string;
+  phase: Phase;
+  blocksLeft: number;
+  foundFacts: string[];
+  suppressed: string[];
+  chargeReduced: boolean;
+  attitudes: Record<string, number>;
+  checkedFacts: Record<string, boolean>;      // fact ids whose unlock check was already rolled
+  shown: Record<string, string[]>;            // characterId -> ids shown to them
+  leadsDone: string[];
+  motionsFiled: string[];
+  strengthShift: number;                      // trial argument shifts
+  juryMood: number;                           // -2..2
+  closingMod: number;
+  offerTier?: number;                         // index into pleaTiers currently offered
+  offerImproved?: boolean;
+  pleaCountered?: boolean;
+  conversations: Conversation[];
+  docs: LegalDoc[];
+  log: DiceResult[];
+  trialStep?: "opening" | "cross" | "closing" | "done";
+  crossDone: string[];
+  result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
+}
+
+export type BackstoryId = "fallen_star" | "ex_cop" | "local_kid";
+
+export interface Backstory {
+  id: BackstoryId;
+  name: string;
+  tagline: string;
+  description: string;
+  skills: Record<Skill, number>;
+  money: number;
+  reputation: number;
+  perks: string[];              // shown to the player
+}
+
+export interface Career {
+  name: string;
+  backstory: BackstoryId;
+  skills: Record<Skill, number>;
+  reputation: number;           // -5..10
+  money: number;
+  activeCaseId?: string;
+  board: string[];              // case ids waiting on the board
+  closed: { caseId: string; title: string; outcome: string; fee: number }[];
+  createdAt: number;
+}

@@ -1,0 +1,375 @@
+// Pure game logic. The UI and the harness call these; nothing here talks to a model.
+import { check, defaultRng, type Rng } from "./dice";
+import {
+  BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS, MOTION_BASE_DC,
+  MOTION_UNSUPPORTED_PENALTY, SCORE_MOD,
+} from "./rules";
+import type {
+  BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact,
+  LegalDoc, Line, Phase, Skill,
+} from "./types";
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+let docSeq = 0;
+const now = () => Date.now();
+
+// ---------- career ----------
+
+export function newCareer(name: string, backstory: BackstoryId): Career {
+  const b = BACKSTORIES[backstory];
+  return {
+    name: name.trim() || "Counselor",
+    backstory,
+    skills: { ...b.skills },
+    reputation: b.reputation,
+    money: b.money,
+    board: [],
+    closed: [],
+    createdAt: now(),
+  };
+}
+
+export function startAttitude(cf: CaseFile, career: Career, charId: string): number {
+  const c = cf.characters.find((x) => x.id === charId);
+  if (!c) return 0;
+  let a = c.startAttitude;
+  if (career.backstory === "local_kid") a += c.dockSide ? 2 : 1;
+  if (career.backstory === "ex_cop" && c.dockSide) a -= 1;
+  return clamp(a, -3, 3);
+}
+
+// ---------- case progress ----------
+
+export function newProgress(cf: CaseFile, career: Career): CaseProgress {
+  const attitudes: Record<string, number> = {};
+  for (const c of cf.characters) attitudes[c.id] = startAttitude(cf, career, c.id);
+  const pr: CaseProgress = {
+    caseId: cf.id,
+    phase: "intake",
+    blocksLeft: cf.blocks,
+    foundFacts: [],
+    suppressed: [],
+    chargeReduced: false,
+    attitudes,
+    checkedFacts: {},
+    shown: {},
+    leadsDone: [],
+    motionsFiled: [],
+    strengthShift: 0,
+    juryMood: 0,
+    closingMod: 0,
+    conversations: [],
+    docs: [],
+    log: [],
+    crossDone: [],
+  };
+  addDoc(pr, "file", `Prosecution file: ${cf.title}`, prosecutionFileText(cf));
+  return pr;
+}
+
+export function prosecutionFileText(cf: CaseFile): string {
+  const lines = [
+    `CHARGE: ${cf.charge.name} (${cf.charge.code})`,
+    cf.lesserCharge ? `LESSER INCLUDED: ${cf.lesserCharge.name} (${cf.lesserCharge.code})` : "",
+    "",
+    cf.setting,
+    "",
+    "EVIDENCE LIST",
+    ...cf.evidence.map((e, i) => `${i + 1}. ${e.name}. ${e.description}`),
+  ];
+  return lines.filter((l, i) => l !== "" || i > 0).join("\n");
+}
+
+export function addDoc(pr: CaseProgress, kind: LegalDoc["kind"], title: string, body: string): LegalDoc {
+  const d: LegalDoc = { id: `d${now().toString(36)}${(docSeq++).toString(36)}`, kind, title, body, at: now() };
+  pr.docs.push(d);
+  return d;
+}
+
+export function setPhase(pr: CaseProgress, phase: Phase) { pr.phase = phase; }
+
+// ---------- strength ----------
+
+export function evidenceWeight(cf: CaseFile, pr: CaseProgress, evId: string): number {
+  const ev = cf.evidence.find((e) => e.id === evId);
+  if (!ev || pr.suppressed.includes(evId)) return 0;
+  const cuts = pr.foundFacts
+    .map((id) => cf.facts.find((f) => f.id === id))
+    .filter((f): f is Fact => !!f && f.helpsDefense && !!f.undercuts?.includes(evId)).length;
+  return ev.weight / 2 ** Math.min(cuts, 2);
+}
+
+export function caseStrength(cf: CaseFile, pr: CaseProgress): number {
+  let s = cf.evidence.reduce((sum, e) => sum + evidenceWeight(cf, pr, e.id), 0);
+  // Damaging facts the defense learns don't change the Crown's case: the Crown doesn't know them.
+  if (pr.chargeReduced) s -= 10;
+  s += pr.strengthShift;
+  return Math.round(clamp(s, 0, 100));
+}
+
+export const startingStrength = (cf: CaseFile) =>
+  Math.round(clamp(cf.evidence.reduce((s, e) => s + e.weight, 0), 0, 100));
+
+// ---------- facts ----------
+
+export function factsKnownBy(cf: CaseFile, charId: string): Fact[] {
+  return cf.facts.filter((f) => f.knownBy.includes(charId));
+}
+
+/** Record a fact as found. Returns true if it was new. */
+export function findFact(cf: CaseFile, pr: CaseProgress, factId: string, inCourt = false): boolean {
+  const f = cf.facts.find((x) => x.id === factId);
+  if (!f || pr.foundFacts.includes(factId)) return false;
+  pr.foundFacts.push(factId);
+  if (inCourt && f.helpsDefense) pr.strengthShift -= COURT_REVEAL_STRENGTH;
+  return true;
+}
+
+export interface RevealResult { ok: boolean; reason: string; dice?: DiceResult; fact?: Fact; isNew?: boolean; }
+
+/** The engine's decision on a character's reveal_fact tool call. */
+export function tryReveal(
+  cf: CaseFile, pr: CaseProgress, career: Career, charId: string, factId: string,
+  inCourt = false, rng: Rng = defaultRng,
+): RevealResult {
+  const f = cf.facts.find((x) => x.id === factId);
+  if (!f) return { ok: false, reason: `No fact with id ${factId}.` };
+  if (!f.knownBy.includes(charId)) return { ok: false, reason: "This character does not know that." };
+  if (pr.foundFacts.includes(factId)) return { ok: true, reason: "Already on the lawyer's board; you may refer to it.", fact: f, isNew: false };
+  const u = f.unlock;
+  const open = () => { const isNew = findFact(cf, pr, factId, inCourt); return { ok: true, reason: "Revealed. Say it in your own words.", fact: f, isNew }; };
+  if (!u || (u.attitude === undefined && !u.check && !u.shown?.length)) return open();
+  const att = pr.attitudes[charId] ?? 0;
+  if (u.attitude !== undefined && att >= u.attitude) return open();
+  const shown = pr.shown[charId] ?? [];
+  if (u.shown?.some((id) => shown.includes(id))) return open();
+  if (u.check) {
+    const key = `${charId}:${factId}:${pr.conversations.length}`;
+    if (pr.checkedFacts[key]) return { ok: false, reason: "Not now. The lawyer has not earned this yet. Stay guarded or deflect." };
+    pr.checkedFacts[key] = true;
+    const mods = [{ label: skillLabel(u.check.skill), value: career.skills[u.check.skill] }];
+    if (u.check.skill === "empathy" || u.check.skill === "rhetoric") mods.push({ label: "Attitude", value: att });
+    const dice = check(`${skillLabel(u.check.skill)}: draw it out`, u.check.dc, mods, rng);
+    pr.log.push(dice);
+    if (dice.success) { const r = open(); return { ...r, dice }; }
+    return { ok: false, reason: "The lawyer failed to draw this out. Do not reveal it; deflect, change the subject or shut down.", dice };
+  }
+  return { ok: false, reason: "Not yet. You don't trust the lawyer enough, or they haven't shown you what would make you talk. Stay guarded." };
+}
+
+export function adjustAttitude(pr: CaseProgress, charId: string, delta: number): number {
+  const d = clamp(Math.round(delta), -1, 1);
+  pr.attitudes[charId] = clamp((pr.attitudes[charId] ?? 0) + d, -3, 3);
+  return pr.attitudes[charId];
+}
+
+export function showToCharacter(pr: CaseProgress, charId: string, id: string) {
+  const list = (pr.shown[charId] ??= []);
+  if (!list.includes(id)) list.push(id);
+}
+
+/** Items the player can show or cite: evidence in the file plus facts they found. */
+export function boardItems(cf: CaseFile, pr: CaseProgress) {
+  return [
+    ...cf.evidence.map((e) => ({ id: e.id, kind: "evidence" as const, title: e.name, text: e.description, weight: evidenceWeight(cf, pr, e.id), base: e.weight, suppressed: pr.suppressed.includes(e.id) })),
+    ...pr.foundFacts.map((id) => cf.facts.find((f) => f.id === id)!).filter(Boolean).map((f) => ({ id: f.id, kind: "fact" as const, title: f.helpsDefense ? "Finding" : "Finding (hurts your client)", text: f.text, weight: 0, base: 0, suppressed: false })),
+  ];
+}
+
+// ---------- conversations ----------
+
+export function startConversation(cf: CaseFile, pr: CaseProgress, charId: string, context: Conversation["context"]): Conversation | string {
+  const c = cf.characters.find((x) => x.id === charId);
+  if (!c) return "Unknown character.";
+  if (context === "interview") {
+    const cost = c.interviewCost ?? (c.id === cf.clientId ? 0 : 1);
+    if (pr.blocksLeft < cost) return "Not enough time before trial.";
+    pr.blocksLeft -= cost;
+  }
+  const conv: Conversation = {
+    id: `${charId}:${pr.conversations.length}`,
+    characterId: charId,
+    context,
+    lines: [],
+    questionsLeft: context === "cross" ? CROSS_QUESTIONS : undefined,
+  };
+  pr.conversations.push(conv);
+  return conv;
+}
+
+export function addLine(conv: Conversation, speaker: Line["speaker"], text: string) {
+  conv.lines.push({ speaker, text, at: now() });
+}
+
+export function priorLines(pr: CaseProgress, charId: string, exceptId?: string): Line[] {
+  return pr.conversations.filter((c) => c.characterId === charId && c.id !== exceptId).flatMap((c) => c.lines);
+}
+
+// ---------- leads ----------
+
+export interface LeadResult { ok: boolean; message: string; found: Fact[]; dice?: DiceResult; }
+
+export function followLead(cf: CaseFile, pr: CaseProgress, career: Career, leadId: string, rng: Rng = defaultRng): LeadResult {
+  const lead = cf.leads.find((l) => l.id === leadId);
+  if (!lead) return { ok: false, message: "No such lead.", found: [] };
+  if (pr.leadsDone.includes(leadId)) return { ok: false, message: "Already done.", found: [] };
+  if (pr.blocksLeft < lead.blocks) return { ok: false, message: "Not enough time before trial.", found: [] };
+  if (career.money < lead.money) return { ok: false, message: "You can't afford it.", found: [] };
+  pr.blocksLeft -= lead.blocks;
+  career.money -= lead.money;
+  pr.leadsDone.push(leadId);
+  let dice: DiceResult | undefined;
+  if (lead.check) {
+    dice = check(lead.label, lead.check.dc, [{ label: skillLabel(lead.check.skill), value: career.skills[lead.check.skill] }], rng);
+    pr.log.push(dice);
+    if (!dice.success) return { ok: true, message: lead.failText ?? "It came to nothing.", found: [], dice };
+  }
+  const found = lead.reveals.filter((id) => findFact(cf, pr, id)).map((id) => cf.facts.find((f) => f.id === id)!);
+  return { ok: true, message: found.length ? "New finding." : "Nothing new.", found, dice };
+}
+
+// ---------- motions ----------
+
+export function motionDC(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string): number {
+  const m = cf.motions.find((x) => x.id === motionId)!;
+  let dc = MOTION_BASE_DC + m.difficulty;
+  if (!m.supportedBy.some((id) => pr.foundFacts.includes(id))) dc += MOTION_UNSUPPORTED_PENALTY;
+  if (career.backstory === "fallen_star") dc += 1;
+  return dc;
+}
+
+export function motionSupported(cf: CaseFile, pr: CaseProgress, motionId: string): boolean {
+  const m = cf.motions.find((x) => x.id === motionId)!;
+  return m.supportedBy.some((id) => pr.foundFacts.includes(id));
+}
+
+export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string, score: number, rng: Rng = defaultRng): DiceResult {
+  const m = cf.motions.find((x) => x.id === motionId)!;
+  const mods = [
+    { label: "Precedent", value: career.skills.precedent },
+    { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
+  ];
+  const policeRule = ["PV-3", "PV-4", "PV-5"].includes(m.rule);
+  if (career.backstory === "ex_cop" && policeRule) mods.push({ label: "Ex-cop instincts", value: 2 });
+  const dice = check(m.name, motionDC(cf, pr, career, motionId), mods, rng);
+  pr.log.push(dice);
+  pr.motionsFiled.push(motionId);
+  if (dice.success) {
+    for (const e of m.effects) {
+      if (e.kind === "suppress" && !pr.suppressed.includes(e.evidenceId)) pr.suppressed.push(e.evidenceId);
+      if (e.kind === "strength") pr.strengthShift += e.amount;
+      if (e.kind === "reduce_charge") pr.chargeReduced = true;
+      if (e.kind === "jury") pr.juryMood = clamp(pr.juryMood + e.amount, -2, 2);
+    }
+  }
+  return dice;
+}
+
+// ---------- plea ----------
+
+export function pleaTierIndex(cf: CaseFile, pr: CaseProgress): number {
+  const s = caseStrength(cf, pr);
+  let i = cf.pleaTiers.findIndex((t) => s >= t.minStrength);
+  if (i < 0) i = cf.pleaTiers.length - 1;
+  if (pr.offerImproved) i = Math.min(i + 1, cf.pleaTiers.length - 1);
+  return i;
+}
+
+export function counterPlea(cf: CaseFile, pr: CaseProgress, career: Career, score: number, rng: Rng = defaultRng): DiceResult {
+  pr.pleaCountered = true;
+  const dice = check("Counteroffer", 13, [
+    { label: "Rhetoric", value: career.skills.rhetoric },
+    { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
+    { label: "Reputation", value: clamp(career.reputation, -2, 3) },
+  ], rng);
+  pr.log.push(dice);
+  if (dice.success) pr.offerImproved = true;
+  return dice;
+}
+
+/** Does the client follow the lawyer's advice? */
+export function clientFollows(cf: CaseFile, pr: CaseProgress, career: Career, rng: Rng = defaultRng): { follows: boolean; dice?: DiceResult } {
+  const att = pr.attitudes[cf.clientId] ?? 0;
+  if (att >= 1) return { follows: true };
+  const dice = check("Persuade your client", 12, [
+    { label: "Rhetoric", value: career.skills.rhetoric },
+    { label: "Client's trust", value: att },
+  ], rng);
+  pr.log.push(dice);
+  return { follows: dice.success, dice };
+}
+
+export function acceptPlea(cf: CaseFile, pr: CaseProgress): NonNullable<CaseProgress["result"]> {
+  const tier = cf.pleaTiers[pleaTierIndex(cf, pr)];
+  const fee = cf.fee.appointed ? 0 : tier.rating >= 3 ? cf.fee.bonusFull : tier.rating >= 2 ? cf.fee.bonusPartial : 0;
+  const rep = [-1, 0, 1, 1][tier.rating];
+  pr.result = { outcome: "plea", text: tier.terms, fee, rep };
+  pr.phase = "verdict";
+  return pr.result;
+}
+
+// ---------- trial ----------
+
+export function scoreOpening(pr: CaseProgress, score: number) {
+  pr.juryMood = clamp(pr.juryMood + (score - 3), -2, 2);
+  pr.strengthShift += (score - 3) * 3;
+}
+
+export function scoreCross(pr: CaseProgress, score: number) {
+  pr.strengthShift += (score - 3) * 3;
+}
+
+export function scoreClosing(pr: CaseProgress, score: number) {
+  pr.closingMod = SCORE_MOD[score] ?? 0;
+  pr.strengthShift += (score - 3) * 6;
+}
+
+export function verdictDC(cf: CaseFile, pr: CaseProgress) {
+  return 4 + Math.round(caseStrength(cf, pr) / 5);
+}
+
+export function rollVerdict(cf: CaseFile, pr: CaseProgress, career: Career, rng: Rng = defaultRng): { dice: DiceResult; result: NonNullable<CaseProgress["result"]> } {
+  const dc = verdictDC(cf, pr);
+  const dice = check("The jury", dc, [
+    { label: "Closing argument", value: pr.closingMod },
+    { label: "Jury mood", value: pr.juryMood },
+    { label: "Composure", value: Math.floor(career.skills.composure / 2) },
+  ], rng);
+  pr.log.push(dice);
+  const margin = dice.total - dc;
+  const hasLesser = !!cf.lesserCharge && !pr.chargeReduced;
+  let outcome: "acquittal" | "lesser" | "hung" | "guilty";
+  if (dice.roll === 20 || margin >= 5) outcome = "acquittal";
+  else if (dice.success) outcome = hasLesser ? "lesser" : "acquittal";
+  else if (margin >= -2) outcome = "hung";
+  else outcome = "guilty";
+  // A reduced charge that ends in "guilty" is a conviction on the lesser count.
+  const text = outcome === "guilty" && pr.chargeReduced ? cf.outcomes.lesser : cf.outcomes[outcome];
+  const fee = cf.fee.appointed ? 0
+    : outcome === "acquittal" ? cf.fee.bonusFull
+    : outcome === "lesser" ? cf.fee.bonusPartial
+    : outcome === "hung" ? Math.round(cf.fee.bonusPartial / 2) : 0;
+  const rep = { acquittal: 2, lesser: 1, hung: 0, guilty: pr.chargeReduced ? 0 : -1 }[outcome];
+  pr.result = { outcome, text, fee, rep };
+  pr.phase = "verdict";
+  return { dice, result: pr.result };
+}
+
+// ---------- closing a case ----------
+
+export function takeCase(cf: CaseFile, career: Career) {
+  career.activeCaseId = cf.id;
+  career.board = career.board.filter((id) => id !== cf.id);
+  career.money += cf.fee.retainer;
+}
+
+export function closeCase(cf: CaseFile, pr: CaseProgress, career: Career) {
+  const r = pr.result!;
+  career.money += r.fee;
+  career.reputation = clamp(career.reputation + r.rep, -5, 10);
+  career.closed.push({ caseId: cf.id, title: cf.title, outcome: r.outcome, fee: r.fee + cf.fee.retainer });
+  career.activeCaseId = undefined;
+  pr.phase = "closed";
+}
+
+export function skillLabel(s: Skill) { return s[0].toUpperCase() + s.slice(1); }
