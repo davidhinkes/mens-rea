@@ -52,6 +52,8 @@ export interface Character {
   portraitSeed: number;
   testifies?: boolean;          // prosecution witness at trial
   interviewCost?: number;       // time blocks; default 1 (client = 0)
+  hidden?: boolean;             // not in the DA's packet: the player must find them
+  findHint?: string;            // what kind of request would turn them up
 }
 
 export interface Lead {
@@ -62,6 +64,7 @@ export interface Lead {
   reveals: string[];            // fact ids (knownBy should include "lead:<id>")
   check?: { skill: Skill; dc: number };
   failText?: string;
+  hint?: string;                // what kind of free-text request finds this lead (never shown)
 }
 
 export type MotionEffect =
@@ -178,7 +181,24 @@ export interface CaseProgress {
   log: DiceResult[];
   trialStep?: "opening" | "cross" | "closing" | "done";
   crossDone: string[];
+  contacts?: string[];                        // hidden characters the player has found
+  statements?: Statement[];                   // testimony recorded during interviews
+  investigations?: Investigation[];
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
+}
+
+/** Something a character said on the record. It is testimony, not ground truth. */
+export interface Statement { id: string; by: string; text: string; at: number; }
+
+export interface Investigation {
+  ask: string;                  // what the player asked to do
+  narration: string;            // how it went (no facts: findings come from the engine)
+  outcome: "lead" | "person" | "none" | "refused";
+  findings: string[];           // fact ids found
+  contact?: string;             // character id uncovered
+  blocks: number;
+  money: number;
+  at: number;
 }
 
 export type BackstoryId = "fallen_star" | "ex_cop" | "local_kid";

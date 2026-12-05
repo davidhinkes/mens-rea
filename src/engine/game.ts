@@ -5,7 +5,7 @@ import {
   MOTION_UNSUPPORTED_PENALTY, SCORE_MOD,
 } from "./rules";
 import type {
-  BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact,
+  BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
   LegalDoc, Line, Phase, Skill,
 } from "./types";
 
@@ -62,6 +62,8 @@ export function newProgress(cf: CaseFile, career: Career): CaseProgress {
     docs: [],
     log: [],
     crossDone: [],
+    contacts: [],
+    investigations: [],
   };
   addDoc(pr, "file", `Prosecution file: ${cf.title}`, prosecutionFileText(cf));
   return pr;
@@ -76,6 +78,9 @@ export function prosecutionFileText(cf: CaseFile): string {
     "",
     "EVIDENCE LIST",
     ...cf.evidence.map((e, i) => `${i + 1}. ${e.name}. ${e.description}`),
+    "",
+    "WITNESS LIST",
+    ...cf.characters.filter((c) => !c.hidden && c.id !== cf.clientId).map((c) => `- ${c.name}, ${c.role}`),
   ];
   return lines.filter((l, i) => l !== "" || i > 0).join("\n");
 }
@@ -173,7 +178,21 @@ export function boardItems(cf: CaseFile, pr: CaseProgress) {
   return [
     ...cf.evidence.map((e) => ({ id: e.id, kind: "evidence" as const, title: e.name, text: e.description, weight: evidenceWeight(cf, pr, e.id), base: e.weight, suppressed: pr.suppressed.includes(e.id) })),
     ...pr.foundFacts.map((id) => cf.facts.find((f) => f.id === id)!).filter(Boolean).map((f) => ({ id: f.id, kind: "fact" as const, title: f.helpsDefense ? "Finding" : "Finding (hurts your client)", text: f.text, weight: 0, base: 0, suppressed: false })),
+    ...(pr.statements ?? []).map((st) => ({ id: st.id, kind: "statement" as const, title: `Statement of ${cf.characters.find((c) => c.id === st.by)?.name ?? st.by}`, text: st.text, weight: 0, base: 0, suppressed: false })),
   ];
+}
+
+/** Record testimony a character just gave. Capped so a chatty witness can't flood the board. */
+export function recordStatement(cf: CaseFile, pr: CaseProgress, charId: string, text: string): { ok: boolean; reason: string; id?: string } {
+  const list = (pr.statements ??= []);
+  const t = text.trim().replace(/\s+/g, " ").slice(0, 280);
+  if (!cf.characters.some((c) => c.id === charId)) return { ok: false, reason: "Unknown character." };
+  if (t.length < 12) return { ok: false, reason: "Too short to record." };
+  if (list.filter((s) => s.by === charId).length >= 6) return { ok: false, reason: "Enough has been noted from this witness." };
+  if (list.some((s) => s.by === charId && s.text.toLowerCase() === t.toLowerCase())) return { ok: false, reason: "Already noted." };
+  const id = `st_${charId}_${list.length + 1}`;
+  list.push({ id, by: charId, text: t, at: now() });
+  return { ok: true, reason: "Noted on the lawyer's board.", id };
 }
 
 // ---------- conversations ----------
@@ -228,12 +247,62 @@ export function followLead(cf: CaseFile, pr: CaseProgress, career: Career, leadI
   return { ok: true, message: found.length ? "New finding." : "Nothing new.", found, dice };
 }
 
+// ---------- open investigation ----------
+
+/** Characters the player can talk to: everyone in the DA's packet plus anyone they've found. */
+export function knownCharacters(cf: CaseFile, pr: CaseProgress) {
+  return cf.characters.filter((c) => !c.hidden || c.id === cf.clientId || (pr.contacts ?? []).includes(c.id));
+}
+
+export function hiddenCharacters(cf: CaseFile, pr: CaseProgress) {
+  return cf.characters.filter((c) => c.hidden && c.id !== cf.clientId && !(pr.contacts ?? []).includes(c.id));
+}
+
+export type InvestigationDecision =
+  | { kind: "lead"; id: string; narration: string }
+  | { kind: "person"; id: string; narration: string }
+  | { kind: "none"; plausible: boolean; narration: string };
+
+/** Apply the investigator's decision. The engine checks costs and decides what is found. */
+export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Career, ask: string, d: InvestigationDecision, rng: Rng = defaultRng):
+  { inv: Investigation; found: Fact[]; dice?: DiceResult; error?: string } {
+  const log = (pr.investigations ??= []);
+  const base = { ask, narration: d.narration, findings: [] as string[], at: now() };
+  if (d.kind === "lead") {
+    const lead = cf.leads.find((l) => l.id === d.id);
+    if (lead && !pr.leadsDone.includes(lead.id)) {
+      if (pr.blocksLeft < lead.blocks) return { inv: { ...base, outcome: "refused", blocks: 0, money: 0 }, found: [], error: "Not enough time left before trial." };
+      if (career.money < lead.money) return { inv: { ...base, outcome: "refused", blocks: 0, money: 0 }, found: [], error: `That costs $${lead.money}. You can't afford it.` };
+      const r = followLead(cf, pr, career, lead.id, rng);
+      const inv: Investigation = { ...base, narration: r.dice && !r.dice.success ? `${d.narration} ${lead.failText ?? "It comes to nothing."}` : d.narration, outcome: "lead", findings: r.found.map((f) => f.id), blocks: lead.blocks, money: lead.money };
+      log.push(inv);
+      return { inv, found: r.found, dice: r.dice };
+    }
+  }
+  if (d.kind === "person") {
+    const ch = cf.characters.find((c) => c.id === d.id);
+    if (ch) {
+      if (ch.hidden && !(pr.contacts ?? []).includes(ch.id)) (pr.contacts ??= []).push(ch.id);
+      const inv: Investigation = { ...base, outcome: "person", contact: ch.id, blocks: 0, money: 0 };
+      log.push(inv);
+      return { inv, found: [] };
+    }
+  }
+  // A plausible dead end costs time; an impossible request costs nothing.
+  const plausible = d.kind === "none" ? d.plausible : true;
+  const blocks = plausible && pr.blocksLeft > 0 ? 1 : 0;
+  pr.blocksLeft -= blocks;
+  const inv: Investigation = { ...base, outcome: plausible ? "none" : "refused", blocks, money: 0 };
+  log.push(inv);
+  return { inv, found: [] };
+}
+
 // ---------- motions ----------
 
-export function motionDC(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string): number {
-  const m = cf.motions.find((x) => x.id === motionId)!;
+export function motionDC(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string | MotionDef): number {
+  const m = typeof motionId === "string" ? cf.motions.find((x) => x.id === motionId)! : motionId;
   let dc = MOTION_BASE_DC + m.difficulty;
-  if (!m.supportedBy.some((id) => pr.foundFacts.includes(id))) dc += MOTION_UNSUPPORTED_PENALTY;
+  if (m.supportedBy.length && !m.supportedBy.some((id) => pr.foundFacts.includes(id))) dc += MOTION_UNSUPPORTED_PENALTY;
   if (career.backstory === "fallen_star") dc += 1;
   return dc;
 }
@@ -243,17 +312,39 @@ export function motionSupported(cf: CaseFile, pr: CaseProgress, motionId: string
   return m.supportedBy.some((id) => pr.foundFacts.includes(id));
 }
 
-export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string, score: number, rng: Rng = defaultRng): DiceResult {
-  const m = cf.motions.find((x) => x.id === motionId)!;
+/**
+ * An open-ended motion the player wrote. If it matches one of the case's hidden legal openings
+ * (a MotionDef), it is ruled on with that motion's difficulty and effects. Otherwise it can win
+ * at most a small edge, at a higher difficulty: the engine, not the classifier, owns outcomes.
+ */
+export interface MotionClass { matchedId: string | null; title: string; rule: string; merit: number; }
+
+export function motionForClass(cf: CaseFile, pr: CaseProgress, mc: MotionClass): MotionDef {
+  const m = mc.matchedId ? cf.motions.find((x) => x.id === mc.matchedId) : undefined;
+  if (m && !pr.motionsFiled.includes(m.id)) return m;
+  const merit = Math.max(0, Math.min(3, Math.round(mc.merit)));
+  return {
+    id: `open-${(pr.motionsFiled.length + 1)}-${Date.now().toString(36)}`,
+    name: mc.title || "Defense motion",
+    summary: "A motion the defense raised on its own theory.",
+    rule: mc.rule,
+    difficulty: Math.min(8, 8 - merit * 2 + 2),
+    supportedBy: [],
+    effects: merit >= 3 ? [{ kind: "strength", amount: -8 }, { kind: "jury", amount: 1 }] : merit === 2 ? [{ kind: "strength", amount: -5 }, { kind: "jury", amount: 1 }] : merit === 1 ? [{ kind: "strength", amount: -3 }] : [],
+  };
+}
+
+export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string | MotionDef, score: number, rng: Rng = defaultRng): DiceResult {
+  const m = typeof motionId === "string" ? cf.motions.find((x) => x.id === motionId)! : motionId;
   const mods = [
     { label: "Precedent", value: career.skills.precedent },
     { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
   ];
   const policeRule = ["Miranda", "4th Am / PC 1538.5", "EC 1400"].includes(m.rule);
   if (career.backstory === "ex_cop" && policeRule) mods.push({ label: "Ex-cop instincts", value: 2 });
-  const dice = check(m.name, motionDC(cf, pr, career, motionId), mods, rng);
+  const dice = check(m.name, motionDC(cf, pr, career, m), mods, rng);
   pr.log.push(dice);
-  pr.motionsFiled.push(motionId);
+  pr.motionsFiled.push(m.id);
   if (dice.success) {
     for (const e of m.effects) {
       if (e.kind === "suppress" && !pr.suppressed.includes(e.evidenceId)) pr.suppressed.push(e.evidenceId);

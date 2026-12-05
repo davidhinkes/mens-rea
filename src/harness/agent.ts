@@ -92,6 +92,7 @@ export class MockAgent implements Agent {
       const reveal = o.tools.find((t) => t.name === "reveal_fact");
       const id = o.mock?.factIds?.[this.n % Math.max(1, o.mock.factIds.length)];
       if (reveal && id) await reveal.execute({ fact_id: id });
+      await o.tools.find((t) => t.name === "record_statement")?.execute({ summary: `Placeholder statement ${this.n + 1}: the witness says something you could use.` });
     }
     const pool = MOCK_LINES[role] ?? ["(Claude is offline. This is placeholder text.)"];
     const t = pool[this.n++ % pool.length];
@@ -105,6 +106,8 @@ export class MockAgent implements Agent {
     const role = o.mock?.role;
     if (role === "evaluator") return { score: 3, legal_basis: 1, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "Offline mode: every argument scores 3.", strengths: ["You named the issue in front of the court."], weaknesses: ["No rule of law cited.", "Didn't point to anything on your board."], tip: "Open with the rule, then the fact from your board that triggers it, then what you want the court to do.", stronger_version: "Your Honor, under Miranda and Missouri v. Seibert, answers from custodial questioning before warnings are inadmissible, and warning her afterward does not cure it. Officer Doyle questioned first and warned second. The statement must be excluded." } as T;
     if (role === "ruling") return { prosecutor: "The People oppose, Your Honor.", judge: "I've heard enough. My ruling stands as entered." } as T;
+    if (role === "investigator") { const id = o.mock?.factIds?.[0]; return (id ? { kind: "lead", id, narration: "Offline: you send a subpoena and wait." } : { kind: "none", plausible: true, narration: "Offline: nothing turns up." }) as T; }
+    if (role === "motion") return { matchedId: o.mock?.factIds?.[0] ?? null, title: "Defense motion (offline)", rule: "Miranda", merit: 2 } as T;
     if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
     return { line: "(placeholder)" } as T;
   }

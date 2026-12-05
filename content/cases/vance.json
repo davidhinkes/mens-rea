@@ -3,7 +3,7 @@
   "title": "People v. Ruth Vance",
   "type": "shoplifting turned robbery",
   "blurb": "A retired ferry cook walked out of a San Pedro market with antibiotics in her coat. The guard says she shoved him. Under California law, that turns petty theft into robbery.",
-  "setting": "Hollis Market, Gaffey Street, San Pedro, 9:40 on a foggy Tuesday night. Ruth Vance, 61, walked out of the pharmacy aisle with two boxes of amoxicillin ($84) in her coat. Store security guard Dale Briggs stopped her at the door. Briggs says she shoved him and he fell, spraining his wrist. Officer Lena Doyle of LAPD Harbor Division arrested Vance and took a statement at the Harbor station. The DA filed one count of second-degree robbery (Penal Code 211), on the theory that force used to get away with the goods is robbery (People v. Estes).",
+  "setting": "Hollis Market, Gaffey Street, San Pedro, 9:40 on a foggy Tuesday night. Ruth Vance, 61, walked out of the pharmacy aisle with two boxes of amoxicillin ($84) in her coat. Store security guard Dale Briggs stopped her at the door. Briggs says she shoved him and he fell, spraining his wrist. Officer Lena Doyle of LAPD Harbor Division arrested Vance and took a statement at the Harbor station. The store told police the aisle 4 security camera was broken that night, so there is no footage. The DA filed one count of second-degree robbery (Penal Code 211), on the theory that force used to get away with the goods is robbery (People v. Estes).",
   "clientId": "ruth",
   "charge": {
     "code": "PC 211",
@@ -70,7 +70,9 @@
       "hides": "What he saw at the door, because Briggs is his co-worker.",
       "startAttitude": 0,
       "dockSide": true,
-      "portraitSeed": 41
+      "portraitSeed": 41,
+      "hidden": true,
+      "findHint": "asking who else was working or in the store that night, staff on shift, other witnesses, or who mopped/cleaned the floor"
     },
     {
       "id": "priya",
@@ -83,7 +85,9 @@
       "wants": "For this to go away without the store being sued.",
       "hides": "What happened to the camera footage and who asked for it.",
       "startAttitude": -1,
-      "portraitSeed": 53
+      "portraitSeed": 53,
+      "hidden": true,
+      "findHint": "asking for the store manager, whoever is in charge of the store, who handles the security cameras or footage, or store management"
     }
   ],
   "evidence": [
@@ -282,7 +286,8 @@
       "money": 0,
       "reveals": [
         "f_wet_floor"
-      ]
+      ],
+      "hint": "visiting or inspecting the store, the exit, aisle 4, or the scene; checking the floor, lighting or layout"
     },
     {
       "id": "maintenance",
@@ -291,7 +296,8 @@
       "money": 100,
       "reveals": [
         "f_camera_log"
-      ]
+      ],
+      "hint": "asking for camera maintenance, service or IT logs, or records showing whether the camera worked (not just the footage itself)"
     },
     {
       "id": "history",
@@ -305,7 +311,8 @@
         "skill": "suspicion",
         "dc": 10
       },
-      "failText": "Dockside Security won't say why he left. Nobody you call remembers him, or wants to."
+      "failText": "Dockside Security won't say why he left. Nobody you call remembers him, or wants to.",
+      "hint": "looking into the guard's background, employment history, prior complaints, or prior use of force"
     }
   ],
   "motions": [

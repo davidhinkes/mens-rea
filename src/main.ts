@@ -1,16 +1,16 @@
 import "./ui/style.css";
 import vanceJson from "../content/cases/vance.json";
 import {
-  acceptPlea, addDoc, addLine, boardItems, caseStrength, clientFollows, closeCase, counterPlea,
-  evidenceWeight, fileMotion, followLead, motionDC, motionSupported, newCareer, newProgress,
+  acceptPlea, addDoc, addLine, applyInvestigation, boardItems, caseStrength, clientFollows, closeCase, counterPlea,
+  evidenceWeight, fileMotion, knownCharacters, motionDC, motionForClass, newCareer, newProgress,
   pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
 } from "./engine/game";
-import { BACKSTORIES, ruleById, SKILL_INFO } from "./engine/rules";
+import { BACKSTORIES, SKILL_INFO } from "./engine/rules";
 import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type CaseProgress, type Conversation, type Line, type Skill } from "./engine/types";
 import { validateCase } from "./engine/validate";
 import { AgentError, getAgent, type Agent } from "./harness/agent";
-import { characterTurn, cleanReply, evaluate, generateCase, innerVoice, narrateRuling, speak, type ArgumentKind, type Score } from "./harness/director";
+import { characterTurn, classifyMotion, cleanReply, evaluate, generateCase, innerVoice, investigate, narrateRuling, speak, type ArgumentKind, type Score } from "./harness/director";
 import { openStore, type Store } from "./store/store";
 import { diceLine, h, portrait, richText, showDice, startRain, toast } from "./ui/kit";
 
@@ -221,79 +221,105 @@ function intakeView() {
 
 function discoveryView() {
   const c = cf(), p = pr!;
-  const people = c.characters.map((ch) => {
+  const people = knownCharacters(c, p).map((ch) => {
     const cost = ch.interviewCost ?? (ch.id === c.clientId ? 0 : 1);
     return h("div", { class: "item" }, portrait(ch.portraitSeed, ch.name),
-      h("div", null, h("b", null, ch.name), h("span", { class: "meta" }, `${ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}${ch.testifies ? " · prosecution witness" : ""}`)),
+      h("div", null, h("b", null, ch.name), h("span", { class: "meta" }, `${ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}${ch.testifies ? " · prosecution witness" : ""}${ch.hidden ? " · you found them" : ""}`)),
       h("button", { class: "small", disabled: p.blocksLeft < cost, onclick: () => talk(ch.id, "interview") }, cost ? `Talk · ${cost}` : "Talk"));
   });
-  const leads = c.leads.map((l) => {
-    const done = p.leadsDone.includes(l.id);
-    return h("div", { class: "item nopic" },
-      h("div", null, h("b", null, l.label), h("span", { class: "meta" }, done ? "Done" : `${l.blocks} block${l.blocks === 1 ? "" : "s"}${l.money ? ` · ${dollars(l.money)}` : ""}`)),
-      h("button", { class: "small", disabled: done || p.blocksLeft < l.blocks || career!.money < l.money, onclick: () => doLead(l.id) }, done ? "Done" : "Follow"));
-  });
+  const log = (p.investigations ?? []).slice().reverse().map((inv) => h("div", { class: "paper inv" },
+    h("div", { class: "ask" }, `“${inv.ask}”`),
+    h("div", { class: "typed" }, inv.narration),
+    inv.findings.map((id) => { const f = c.facts.find((x) => x.id === id); return f ? h("div", { class: "margin" }, `${f.helpsDefense ? "Finding" : "Finding (hurts your client)"}: ${f.text}`) : null; }),
+    inv.contact ? h("div", { class: "margin" }, `New contact: ${c.characters.find((x) => x.id === inv.contact)?.name}. They're in your contacts now.`) : null,
+    h("div", { class: "cost" }, inv.blocks || inv.money ? `Cost: ${inv.blocks ? `${inv.blocks} day${inv.blocks === 1 ? "" : "s"}` : ""}${inv.blocks && inv.money ? ", " : ""}${inv.money ? dollars(inv.money) : ""}` : "No time spent")));
   return h("div", null,
-    h("p", { class: "muted" }, "Every conversation and lead costs time before trial. Findings go on your board and weaken the prosecution's evidence."),
-    h("div", { class: "section-title" }, "People"), people,
-    h("div", { class: "section-title" }, "Leads"), leads,
-    next(p.blocksLeft ? "Close discovery and file motions" : "Out of time: file motions", "motions"));
+    h("div", { class: "paper" }, h("span", { class: "stamp" }, "DISCOVERY"), h("h3", null, "The DA's discovery packet"),
+      h("p", { class: "small", style: { margin: 0 } }, "The police report, the evidence list and the prosecution's witnesses. Everything else, you have to dig up."),
+      h("button", { class: "ghost small", style: { marginTop: "10px", color: "#5c4826", borderColor: "#8a7244" }, onclick: openDocs }, "Read the packet")),
+    h("div", { class: "section-title" }, "Investigate"),
+    h("p", { class: "muted small" }, `You have ${p.blocksLeft} day${p.blocksLeft === 1 ? "" : "s"} before trial. Say what you want done, in your own words. Real investigative work costs time; asking for something impossible doesn't.`),
+    investigateBox(),
+    h("div", { class: "section-title" }, "Your contacts"), people,
+    log.length ? h("div", null, h("div", { class: "section-title" }, "Investigation log"), h("div", { class: "stack" }, log)) : null,
+    next(p.blocksLeft ? "Close discovery and go to motions" : "Out of time: go to motions", "motions"));
 }
 
-async function doLead(id: string) {
-  const r = followLead(cf(), pr!, career!, id);
-  if (!r.ok) { toast(r.message); return; }
-  save();
-  if (r.dice) await showDice(r.dice, r.dice.success ? undefined : r.message);
-  for (const f of r.found) toast(`New finding: ${f.text}`, 5000);
-  if (!r.found.length && !r.dice) toast(r.message);
-  rerender();
+function investigateBox() {
+  const c = cf(), p = pr!;
+  const ta = h("textarea", { rows: "3", placeholder: "e.g. Find out who else was working that night. Subpoena the store's security footage. Look into the guard's background.", "aria-label": "What do you want to investigate?" }) as HTMLTextAreaElement;
+  const out = h("div");
+  const go = h("button", null, "Do it") as HTMLButtonElement;
+  go.addEventListener("click", async () => {
+    const ask = ta.value.trim();
+    if (ask.length < 8) { toast("Say what you want done."); ta.focus(); return; }
+    if (p.blocksLeft <= 0) { toast("You're out of time before trial."); return; }
+    go.disabled = true; ta.disabled = true;
+    out.replaceChildren(h("p", { class: "thinking" }, "Your investigator makes some calls"));
+    try {
+      const d = await investigate(agent, c, p, career!, ask);
+      const r = applyInvestigation(c, p, career!, ask, d);
+      if (r.error) { out.replaceChildren(h("p", { class: "muted" }, r.error)); go.disabled = false; ta.disabled = false; return; }
+      save();
+      if (r.dice) await showDice(r.dice, r.dice.success ? undefined : "It comes to nothing.");
+      for (const f of r.found) toast(`New finding: ${f.text}`, 5000);
+      if (r.inv.contact) toast(`New contact: ${c.characters.find((x) => x.id === r.inv.contact)?.name}`);
+      rerender();
+    } catch (e) {
+      out.replaceChildren(h("p", { class: "muted" }, agentErrorText(e)));
+      go.disabled = false; ta.disabled = false;
+    }
+  });
+  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("span", { class: "spacer" }), go), out);
 }
 
 // ---------- motions ----------
 
-let openMotion: string | null = null;
-
 function motionsView() {
   const c = cf(), p = pr!;
-  const cards = c.motions.map((m) => {
-    const filed = p.motionsFiled.includes(m.id);
-    const ruling = filed ? [...p.docs].reverse().find((d) => d.kind === "ruling" && d.title.endsWith(m.name)) : null;
-    const supported = motionSupported(c, p, m.id);
-    const rule = ruleById(m.rule);
-    return h("div", { class: "frame stack" },
-      h("h3", null, m.name),
-      h("p", { class: "small" }, m.summary),
-      h("div", { class: "meta" }, `${rule && rule.title.includes(m.rule) ? "" : `${m.rule} · `}${rule?.title ?? ""}: ${rule?.text ?? ""}`),
-      h("div", { class: "row" },
-        h("span", { class: `tag ${supported ? "good" : "bad"}` }, supported ? "Your board supports this" : "Nothing on your board supports this yet"),
-        h("span", { class: "tag brass" }, `Difficulty ${motionDC(c, p, career!, m.id)}`)),
-      ruling ? h("div", { class: "paper" }, h("span", { class: "stamp" }, ruling.body.includes("GRANTED") ? "GRANTED" : "DENIED"), h("div", { class: "typed" }, ruling.body)) : null,
-      !filed && openMotion === m.id
-        ? composer("Argue it to the judge. Cite the rule and point to what's on your board.", "Submit the motion", async (text, out) => {
-          out.replaceChildren(h("p", { class: "thinking" }, `${c.judge.name} reads your motion`));
-          const sc = await evaluate(agent, c, p, "motion", `${m.name}: ${m.summary} (rule ${m.rule})`, text);
-          out.replaceChildren(scorePanel(sc, "motion"));
-          const dice = fileMotion(c, p, career!, m.id, sc.score);
+  const filed = p.docs.filter((d) => d.kind === "ruling");
+  const max = 3;
+  const left = max - filed.length;
+  return h("div", { class: "stack" },
+    h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions. Write yours the way you'd file it: what you want the court to do, the law that lets it, and the facts from your board that trigger it.`),
+    h("p", { class: "muted small" }, "Common motions: suppress evidence (Fourth Amendment, PC 1538.5) or a statement (Miranda); dismiss a count (PC 995); exclude or admit evidence before trial (in limine: EC 352, 1101, 1103); sanctions for lost evidence (Trombetta); discovery (Brady). The court decides how hard your motion is from its legal merit and what your board backs up."),
+    filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp" }, d.body.includes("GRANTED") ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
+    left > 0
+      ? h("div", { class: "frame stack" }, h("div", { class: "section-title", style: { margin: 0 } }, `File a motion (${left} left)`),
+        composer("Your Honor, the defense moves to... because under [rule]... the record shows...", "File the motion", async (text, out) => {
+          out.replaceChildren(h("p", { class: "thinking" }, `The clerk dockets your motion and ${c.judge.name} reads it`));
+          const [mc, sc] = await Promise.all([
+            classifyMotion(agent, c, p, text),
+            evaluate(agent, c, p, "motion", "A defense pretrial motion of the lawyer's own design. Judge whether it asks for a real remedy, cites the right law, and is backed by the board.", text),
+          ]);
+          const m = motionForClass(c, p, mc);
+          const dc = motionDC(c, p, career!, m);
+          out.replaceChildren(
+            h("div", { class: "frame" }, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name), h("div", { class: "meta" }, `${m.rule} · difficulty ${dc}${m.effects.length ? "" : " · no real remedy on these facts"}`)),
+            scorePanel(sc, "motion"));
+          const dice = fileMotion(c, p, career!, m, sc.score);
           save();
           await showDice(dice, sc.note);
           const wait = h("p", { class: "thinking" }, "The prosecutor responds");
           out.append(wait);
           const nar = await narrateRuling(agent, c, m, text, dice.success);
           wait.remove();
+          const effect = dice.success ? effectText(m) : "No change.";
           addDoc(p, "motion", m.name, `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
-          addDoc(p, "ruling", `Ruling: ${m.name}`, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}`);
-          openMotion = null;
+          addDoc(p, "ruling", `Ruling: ${m.name}`, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`);
           save();
-          out.prepend(h("p", { class: "muted small" }, `Ruling entered: ${dice.success ? "granted" : "denied"}. Your coach's notes are below and saved in Documents.`));
+          out.prepend(h("p", { class: "muted small" }, `Ruling entered: ${dice.success ? "granted" : "denied"}. ${effect}`));
           out.append(h("button", { class: "small", onclick: () => rerender() }, "Back to motions"));
-        })
-        : !filed ? h("button", { class: "small", onclick: () => { openMotion = m.id; rerender(); } }, "Argue this motion") : null);
-  });
-  return h("div", { class: "stack" },
-    h("p", { class: "muted" }, "Each motion is argued once. The judge rules on a d20 roll: your Precedent, the strength of your argument, and whether your board backs you up."),
-    ...cards,
-    next("Done with motions: hear the prosecution's offer", "plea", () => { openMotion = null; }));
+        }))
+      : h("p", { class: "muted" }, "You've used all your pretrial motions."),
+    next("Done with motions: hear the prosecution's offer", "plea"));
+}
+
+function effectText(m: { effects: { kind: string; evidenceId?: string; amount?: number }[] }) {
+  const c = cf();
+  return m.effects.map((e) => e.kind === "suppress" ? `${c.evidence.find((x) => x.id === e.evidenceId)?.name ?? "The evidence"} is suppressed.`
+    : e.kind === "reduce_charge" ? `The ${c.charge.name.toLowerCase()} count is dismissed; ${c.lesserCharge?.name.toLowerCase() ?? "the lesser charge"} remains.`
+    : e.kind === "jury" ? "The jury will hear it." : e.kind === "strength" ? `The prosecution's case weakens (${e.amount}).` : "").filter(Boolean).join(" ") || "Granted, but it changes little.";
 }
 
 // ---------- shared argument composer ----------
@@ -502,7 +528,7 @@ function lineEl(c: CaseFile, l: Line): HTMLElement {
   if (sp.kind === "player") return h("div", { class: "line player" }, h("div", { class: "who" }, career!.name), h("div", { class: "txt" }, l.text));
   if (sp.kind === "character") { const ch = c.characters.find((x) => x.id === sp.id); return h("div", { class: "line" }, h("div", { class: "who" }, ch?.name ?? "?"), h("div", { class: "txt" }, richText(l.text))); }
   if (sp.kind === "voice") return h("div", { class: "line voice", style: { color: SKILL_INFO[sp.skill].color } }, h("div", { class: "who" }, SKILL_INFO[sp.skill].name), h("div", { class: "txt" }, l.text));
-  const cls = l.text.startsWith("New finding") ? "good" : l.text.startsWith("Hurts your client") ? "bad" : "";
+  const cls = l.text.startsWith("New finding") || l.text.startsWith("On the record") ? "good" : l.text.startsWith("Hurts your client") ? "bad" : "";
   return h("div", { class: `line system ${cls}` }, l.text);
 }
 
@@ -571,6 +597,7 @@ function openConversation(conv: Conversation) {
             reply.after(lineEl(c, conv.lines[conv.lines.length - 1]));
           } else if (e.kind === "refused" && e.dice) reply.before(diceLine(e.dice));
           else if (e.kind === "attitude") { updateHead(); }
+          else if (e.kind === "statement") { addLine(conv, { kind: "system" }, `On the record: ${e.text}`); reply.after(lineEl(c, conv.lines[conv.lines.length - 1])); }
           else if (e.kind === "choices") quick.replaceChildren(...e.options.map((o) => h("button", { class: "ghost small", onclick: () => say(o) }, o)));
         });
       const last = conv.lines.filter((l) => l.speaker.kind === "character").pop();
@@ -649,6 +676,9 @@ function openBoard() {
     items.filter((i) => i.kind === "evidence").map((i) => h("div", { class: `boarditem ${i.suppressed ? "out" : ""}` },
       h("div", { class: "row" }, h("b", { class: "spacer" }, i.title), i.suppressed ? h("span", { class: "tag good" }, "Suppressed") : i.weight < i.base ? h("span", { class: "tag good" }, "Weakened") : null),
       h("div", { class: "txt small" }, i.text), h("div", { class: "w" }, h("i", { style: { width: `${(evidenceWeight(c, p, i.id) / 25) * 100}%` } })))),
+    (p.statements ?? []).length ? h("div", null, h("div", { class: "section-title" }, "Witness statements"),
+      h("p", { class: "muted small" }, "What people told you on the record. It's testimony: you can cite it, and the other side can challenge it."),
+      items.filter((i) => i.kind === "statement").map((i) => h("div", { class: "boarditem" }, h("b", null, i.title), h("div", { class: "txt small" }, `“${i.text}”`)))) : null,
     h("div", { class: "section-title" }, "Your findings"),
     p.foundFacts.length ? items.filter((i) => i.kind === "fact").map((i) => h("div", { class: "boarditem" },
       h("div", { class: "row" }, h("b", { class: "spacer" }, i.title), h("span", { class: `tag ${i.title.includes("hurts") ? "bad" : "good"}` }, i.title.includes("hurts") ? "Bad for you" : "Helps")),

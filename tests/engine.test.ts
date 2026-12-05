@@ -86,3 +86,27 @@ describe("full case", () => {
     expect(r.text).toMatch(/robbery/);
   });
 });
+
+describe("open-ended play", () => {
+  it("investigation decisions are checked by the engine", async () => {
+    const { applyInvestigation, knownCharacters, recordStatement, motionForClass } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    expect(knownCharacters(vance, pr).map((c) => c.id)).not.toContain("teo");
+    applyInvestigation(vance, pr, career, "who else worked that night?", { kind: "person", id: "teo", narration: "x" });
+    expect(knownCharacters(vance, pr).map((c) => c.id)).toContain("teo");
+    const before = pr.blocksLeft;
+    applyInvestigation(vance, pr, career, "search the guard's house", { kind: "none", plausible: false, narration: "x" });
+    expect(pr.blocksLeft).toBe(before);
+    applyInvestigation(vance, pr, career, "check the floor", { kind: "lead", id: "scene", narration: "x" });
+    expect(pr.foundFacts).toContain("f_wet_floor");
+    expect(recordStatement(vance, pr, "teo", "Teo says the floor was still wet at 9:40.").ok).toBe(true);
+    expect(boardItemsCount(pr)).toBe(1);
+    const unmatched = motionForClass(vance, pr, { matchedId: null, title: "Motion for a pony", rule: "CALCRIM 220", merit: 0 });
+    expect(unmatched.effects).toEqual([]);
+    const matched = motionForClass(vance, pr, { matchedId: "m_dismiss", title: "x", rule: "PC 995", merit: 3 });
+    expect(matched.id).toBe("m_dismiss");
+  });
+});
+
+function boardItemsCount(pr: { statements?: unknown[] }) { return pr.statements?.length ?? 0; }

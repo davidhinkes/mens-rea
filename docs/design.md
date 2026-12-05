@@ -37,10 +37,16 @@ match Notion.
 ## Case lifecycle
 
 1. **Intake** — pick a client from the board, interview them (they may lie).
-2. **Discovery** — spend time blocks interviewing witnesses and following leads (some cost
-   money). Facts found go on the case board and weaken prosecution evidence.
-3. **Pretrial motions** — argue a motion; the evaluator scores it; d20 + skill + modifier
-   vs the motion's difficulty decides the ruling.
+2. **Discovery** (D22) — the DA's packet (police report, evidence list, prosecution
+   witnesses) is the only fixed list. Everything else is open-ended: the player types what
+   they want done; an investigator agent maps it onto the case's hidden leads and people
+   (never seeing the facts behind them); the engine applies costs and decides findings.
+   Witnesses can put new testimony on the record (`record_statement`), which goes on the
+   board as attributed statements: citable evidence, not ground truth.
+3. **Pretrial motions** (D23) — up to 3, written freely. A clerk agent classifies each one;
+   if it matches one of the case's hidden legal openings it uses that motion's difficulty
+   and effects, otherwise it can win at most a small edge, scaled by legal merit. The
+   evaluator scores the argument; d20 + Precedent + modifier vs difficulty decides.
 4. **Plea bargaining** — the offer follows case strength; one counter-argument can improve
    it a tier; the client decides with your advice.
 5. **Trial** — opening (sets jury mood), cross-examination of prosecution witnesses

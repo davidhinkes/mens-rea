@@ -70,5 +70,9 @@ take 5–60 s, so use it only where judgment matters and show progress while it 
   and key cases (Miranda, Seibert, Brady, Trombetta, Estes). Rule ids in
   `src/engine/rules.ts` are what motions and arguments cite; charges must use them too.
   Never invent statutes or case law, in code or in prompts.
+- Open-ended play (D22, D23): no menus for investigation or motions. Free text goes to an
+  agent that matches it against the case's hidden leads, people and motions; the engine
+  applies the result. Unmatched requests never create facts. Witness statements recorded in
+  interviews are testimony on the board, capped per witness.
 - Teaching game (D21): every scored argument gets a coach's critique (rubric checks, what
   worked, what hurt it, a tip and a stronger version) and the critique is saved to Documents.

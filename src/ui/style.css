@@ -193,3 +193,6 @@ textarea::placeholder, input::placeholder { color: #6f6858; font-style: italic; 
 .coach .tip { background: rgba(194,160,100,.08); border: 1px dashed var(--brass-dim); padding: 10px 12px; }
 .coach details summary { cursor: pointer; color: var(--brass); font: 600 16px var(--display); }
 .coach .stronger { font-style: italic; margin: 8px 0 0; padding-left: 12px; border-left: 2px solid var(--good); }
+.paper.inv { padding: 14px 16px; }
+.paper.inv .ask { font: italic 600 18px var(--display); color: #2a2418; margin-bottom: 6px; }
+.paper.inv .cost { font: 12px var(--type); color: #6b5a3a; margin-top: 8px; }
