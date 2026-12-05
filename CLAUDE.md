@@ -1,7 +1,7 @@
 # Mens Rea
 
 A legal-procedural CRPG in the spirit of Disco Elysium. You play a struggling criminal
-defense lawyer in Port Varrow, an invented rain-soaked harbor city with its own legal code.
+defense lawyer in San Pedro and the Port of Los Angeles, under real (simplified) California law.
 AI agents play every client, witness, prosecutor and judge, plus the skill "voices" in
 your head. You take each case through intake, discovery, pretrial motions, plea
 bargaining, trial and verdict.
@@ -66,3 +66,9 @@ take 5–60 s, so use it only where judgment matters and show progress while it 
   audience (D17). Difficulty (D18): fair but tough; a better outcome for a guilty client
   counts as a win.
 - Numbers in `src/engine/rules.ts` are first drafts for tuning.
+- Law is real California law, simplified for play (D20): Penal Code, Evidence Code, CALCRIM
+  and key cases (Miranda, Seibert, Brady, Trombetta, Estes). Rule ids in
+  `src/engine/rules.ts` are what motions and arguments cite; charges must use them too.
+  Never invent statutes or case law, in code or in prompts.
+- Teaching game (D21): every scored argument gets a coach's critique (rubric checks, what
+  worked, what hurt it, a tip and a stronger version) and the critique is saved to Documents.

@@ -103,8 +103,8 @@ export class MockAgent implements Agent {
   async json<T>(_input: string | Msg[], o: CallOpts): Promise<T> {
     await new Promise((r) => setTimeout(r, 150));
     const role = o.mock?.role;
-    if (role === "evaluator") return { score: 3, legal_basis: 1, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "Offline mode: every argument scores 3." } as T;
-    if (role === "ruling") return { prosecutor: "The Crown opposes, Your Honor.", judge: "I've heard enough. My ruling stands as entered." } as T;
+    if (role === "evaluator") return { score: 3, legal_basis: 1, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "Offline mode: every argument scores 3.", strengths: ["You named the issue in front of the court."], weaknesses: ["No rule of law cited.", "Didn't point to anything on your board."], tip: "Open with the rule, then the fact from your board that triggers it, then what you want the court to do.", stronger_version: "Your Honor, under Miranda and Missouri v. Seibert, answers from custodial questioning before warnings are inadmissible, and warning her afterward does not cure it. Officer Doyle questioned first and warned second. The statement must be excluded." } as T;
+    if (role === "ruling") return { prosecutor: "The People oppose, Your Honor.", judge: "I've heard enough. My ruling stands as entered." } as T;
     if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
     return { line: "(placeholder)" } as T;
   }

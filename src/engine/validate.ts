@@ -10,6 +10,8 @@ export function validateCase(cf: CaseFile): string[] {
   for (const k of ["id", "title", "type", "blurb", "setting", "clientId", "truth"] as const)
     need(typeof cf[k] === "string" && (cf[k] as string).length > 0, `Missing ${k}.`);
   need(cf.charge?.name && cf.charge?.code, "Missing charge.");
+  if (cf.charge?.code) need(ruleById(cf.charge.code), `Charge code ${cf.charge.code} is not in the legal code.`);
+  if (cf.lesserCharge?.code) need(ruleById(cf.lesserCharge.code), `Lesser charge code ${cf.lesserCharge.code} is not in the legal code.`);
   const arrays = ["characters", "evidence", "facts", "leads", "motions", "pleaTiers"] as const;
   for (const k of arrays) need(Array.isArray(cf[k]), `${k} must be an array.`);
   if (errs.length) return errs;

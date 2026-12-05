@@ -10,7 +10,7 @@ import { BACKSTORIES, ruleById, SKILL_INFO } from "./engine/rules";
 import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type CaseProgress, type Conversation, type Line, type Skill } from "./engine/types";
 import { validateCase } from "./engine/validate";
 import { AgentError, getAgent, type Agent } from "./harness/agent";
-import { characterTurn, cleanReply, evaluate, generateCase, innerVoice, narrateRuling, speak, type Score } from "./harness/director";
+import { characterTurn, cleanReply, evaluate, generateCase, innerVoice, narrateRuling, speak, type ArgumentKind, type Score } from "./harness/director";
 import { openStore, type Store } from "./store/store";
 import { diceLine, h, portrait, richText, showDice, startRain, toast } from "./ui/kit";
 
@@ -32,7 +32,7 @@ const save = () => { saveCareer(); saveProgress(); };
 const cf = () => cases[pr!.caseId];
 const client = (c: CaseFile) => c.characters.find((x) => x.id === c.clientId)!;
 const attitudeWord = (a: number) => ["Hostile", "Cold", "Wary", "Neutral", "Open", "Warm", "Trusting"][a + 3] ?? "Neutral";
-const crowns = (n: number) => `${n.toLocaleString()} cr`;
+const dollars = (n: number) => `$${n.toLocaleString()}`;
 
 function show(el: HTMLElement) { app.replaceChildren(el); }
 function rerender() {
@@ -58,8 +58,8 @@ function titleScreen() {
     ? h("div", { class: "status" }, "Characters are played by ", h("b", null, "Claude"), " on your account. Saves: ", h("b", null, store.kind === "db" ? "synced" : "this browser"), ".")
     : h("div", { class: "status" }, "Claude isn't available here, so characters are placeholders. Open this page in Claude to play for real.");
   return h("div", { class: "title-screen" },
-    h("div", { class: "logo" }, "Mens Rea", h("small", null, "A Port Varrow legal drama")),
-    h("p", { class: "intro" }, "Rain on the window, a stack of files on the desk, and a city that has already decided your clients are guilty. Find out what they meant to do."),
+    h("div", { class: "logo" }, "Mens Rea", h("small", null, "A Los Angeles legal drama")),
+    h("p", { class: "intro" }, "Fog off the harbor, a stack of files on the desk, and a county that has already decided your clients are guilty. Find out what they meant to do."),
     h("div", { class: "stack", style: { maxWidth: "320px", margin: "0 auto", width: "100%" } },
       career ? h("button", { onclick: () => { screen = career!.activeCaseId && pr ? "case" : "office"; rerender(); } }, `Continue as ${career.name}`) : null,
       h("button", { class: career ? "ghost" : "", onclick: () => { screen = "create"; rerender(); } }, career ? "Start a new career" : "Begin")),
@@ -106,7 +106,7 @@ function topbar() {
   return h("div", { class: "topbar" },
     h("div", { class: "who" }, h("b", null, c.name), h("span", { class: "muted small" }, BACKSTORIES[c.backstory].name)),
     h("div", { class: "stat" }, "Reputation", h("b", null, String(c.reputation))),
-    h("div", { class: "stat" }, "Money", h("b", null, crowns(c.money))));
+    h("div", { class: "stat" }, "Money", h("b", null, dollars(c.money))));
 }
 
 function officeScreen() {
@@ -125,7 +125,7 @@ function officeScreen() {
     board.length ? h("div", { class: "stack" }, board.map((b) => boardCard(b, !!active))) : h("p", { class: "muted" }, "Nobody's waiting. Check the mail."),
     h("div", { style: { marginTop: "16px" } }, mail),
     c.closed.length ? h("div", null, h("div", { class: "section-title" }, "Closed files"),
-      c.closed.slice().reverse().map((x) => h("div", { class: "item nopic" }, h("div", null, h("b", null, x.title), h("span", { class: "meta" }, outcomeLabel(x.outcome))), h("span", { class: "muted small" }, crowns(x.fee))))) : null,
+      c.closed.slice().reverse().map((x) => h("div", { class: "item nopic" }, h("div", null, h("b", null, x.title), h("span", { class: "meta" }, outcomeLabel(x.outcome))), h("span", { class: "muted small" }, dollars(x.fee))))) : null,
     h("div", { style: { marginTop: "36px", textAlign: "center" } }, h("button", { class: "ghost small", onclick: () => { screen = "title"; rerender(); } }, "Title screen")));
 }
 
@@ -135,7 +135,7 @@ function outcomeLabel(o: string) {
 
 function boardCard(b: CaseFile, busy: boolean) {
   const cl = client(b);
-  const fee = b.fee.appointed ? `Court-appointed · ${crowns(b.fee.retainer)}` : `Retainer ${crowns(b.fee.retainer)} · bonus up to ${crowns(b.fee.bonusFull)}`;
+  const fee = b.fee.appointed ? `Court-appointed · ${dollars(b.fee.retainer)}` : `Retainer ${dollars(b.fee.retainer)} · bonus up to ${dollars(b.fee.bonusFull)}`;
   return h("div", { class: "frame clientcard" },
     portrait(cl.portraitSeed, cl.name),
     h("div", null,
@@ -152,7 +152,7 @@ async function beginCase(b: CaseFile) {
   pr = newProgress(b, career!);
   save();
   screen = "case"; rerender();
-  if (b.fee.retainer) toast(`Retainer received: ${crowns(b.fee.retainer)}`);
+  if (b.fee.retainer) toast(`Retainer received: ${dollars(b.fee.retainer)}`);
 }
 
 async function checkMail() {
@@ -186,10 +186,10 @@ function caseHeader() {
     h("div", { class: "phases", "aria-hidden": "true" }, PHASES.map((_, i) => h("span", { class: i < idx ? "done" : i === idx ? "now" : "" }))),
     h("div", { class: "phase-name" }, PHASE_NAMES[p.phase] ?? ""),
     h("div", { class: "meter", style: { marginTop: "6px" } },
-      h("span", null, "Crown's case"), h("div", { class: "bar", role: "meter", "aria-valuenow": String(s), "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Strength of the Crown's case" }, h("i", { style: { width: `${s}%` } })), h("b", null, String(s))),
+      h("span", null, "Prosecution's case"), h("div", { class: "bar", role: "meter", "aria-valuenow": String(s), "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Strength of the prosecution's case" }, h("i", { style: { width: `${s}%` } })), h("b", null, String(s))),
     h("div", { class: "chips" },
       p.phase === "discovery" ? h("span", null, "Time ", h("b", null, `${p.blocksLeft} block${p.blocksLeft === 1 ? "" : "s"}`)) : null,
-      h("span", null, "Money ", h("b", null, crowns(career!.money))),
+      h("span", null, "Money ", h("b", null, dollars(career!.money))),
       h("span", null, `${client(c).name.split(" ")[0]} `, h("b", null, attitudeWord(p.attitudes[c.clientId] ?? 0).toLowerCase()))));
 }
 
@@ -224,17 +224,17 @@ function discoveryView() {
   const people = c.characters.map((ch) => {
     const cost = ch.interviewCost ?? (ch.id === c.clientId ? 0 : 1);
     return h("div", { class: "item" }, portrait(ch.portraitSeed, ch.name),
-      h("div", null, h("b", null, ch.name), h("span", { class: "meta" }, `${ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}${ch.testifies ? " · Crown witness" : ""}`)),
+      h("div", null, h("b", null, ch.name), h("span", { class: "meta" }, `${ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}${ch.testifies ? " · prosecution witness" : ""}`)),
       h("button", { class: "small", disabled: p.blocksLeft < cost, onclick: () => talk(ch.id, "interview") }, cost ? `Talk · ${cost}` : "Talk"));
   });
   const leads = c.leads.map((l) => {
     const done = p.leadsDone.includes(l.id);
     return h("div", { class: "item nopic" },
-      h("div", null, h("b", null, l.label), h("span", { class: "meta" }, done ? "Done" : `${l.blocks} block${l.blocks === 1 ? "" : "s"}${l.money ? ` · ${crowns(l.money)}` : ""}`)),
+      h("div", null, h("b", null, l.label), h("span", { class: "meta" }, done ? "Done" : `${l.blocks} block${l.blocks === 1 ? "" : "s"}${l.money ? ` · ${dollars(l.money)}` : ""}`)),
       h("button", { class: "small", disabled: done || p.blocksLeft < l.blocks || career!.money < l.money, onclick: () => doLead(l.id) }, done ? "Done" : "Follow"));
   });
   return h("div", null,
-    h("p", { class: "muted" }, "Every conversation and lead costs time before trial. Findings go on your board and weaken the Crown's evidence."),
+    h("p", { class: "muted" }, "Every conversation and lead costs time before trial. Findings go on your board and weaken the prosecution's evidence."),
     h("div", { class: "section-title" }, "People"), people,
     h("div", { class: "section-title" }, "Leads"), leads,
     next(p.blocksLeft ? "Close discovery and file motions" : "Out of time: file motions", "motions"));
@@ -264,7 +264,7 @@ function motionsView() {
     return h("div", { class: "frame stack" },
       h("h3", null, m.name),
       h("p", { class: "small" }, m.summary),
-      h("div", { class: "meta" }, `${m.rule} ${rule?.title ?? ""}: ${rule?.text ?? ""}`),
+      h("div", { class: "meta" }, `${rule && rule.title.includes(m.rule) ? "" : `${m.rule} · `}${rule?.title ?? ""}: ${rule?.text ?? ""}`),
       h("div", { class: "row" },
         h("span", { class: `tag ${supported ? "good" : "bad"}` }, supported ? "Your board supports this" : "Nothing on your board supports this yet"),
         h("span", { class: "tag brass" }, `Difficulty ${motionDC(c, p, career!, m.id)}`)),
@@ -273,23 +273,27 @@ function motionsView() {
         ? composer("Argue it to the judge. Cite the rule and point to what's on your board.", "Submit the motion", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `${c.judge.name} reads your motion`));
           const sc = await evaluate(agent, c, p, "motion", `${m.name}: ${m.summary} (rule ${m.rule})`, text);
-          out.replaceChildren(scorePanel(sc));
+          out.replaceChildren(scorePanel(sc, "motion"));
           const dice = fileMotion(c, p, career!, m.id, sc.score);
           save();
           await showDice(dice, sc.note);
-          out.append(h("p", { class: "thinking" }, "The Crown responds"));
+          const wait = h("p", { class: "thinking" }, "The prosecutor responds");
+          out.append(wait);
           const nar = await narrateRuling(agent, c, m, text, dice.success);
-          addDoc(p, "motion", m.name, text);
+          wait.remove();
+          addDoc(p, "motion", m.name, `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
           addDoc(p, "ruling", `Ruling: ${m.name}`, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}`);
           openMotion = null;
-          save(); rerender();
+          save();
+          out.prepend(h("p", { class: "muted small" }, `Ruling entered: ${dice.success ? "granted" : "denied"}. Your coach's notes are below and saved in Documents.`));
+          out.append(h("button", { class: "small", onclick: () => rerender() }, "Back to motions"));
         })
         : !filed ? h("button", { class: "small", onclick: () => { openMotion = m.id; rerender(); } }, "Argue this motion") : null);
   });
   return h("div", { class: "stack" },
     h("p", { class: "muted" }, "Each motion is argued once. The judge rules on a d20 roll: your Precedent, the strength of your argument, and whether your board backs you up."),
     ...cards,
-    next("Done with motions: hear the Crown's offer", "plea", () => { openMotion = null; }));
+    next("Done with motions: hear the prosecution's offer", "plea", () => { openMotion = null; }));
 }
 
 // ---------- shared argument composer ----------
@@ -307,13 +311,50 @@ function composer(placeholder: string, submitLabel: string, run: (text: string, 
   return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("button", { class: "ghost small", onclick: openBoard }, "Check board"), h("span", { class: "spacer" }), btn), out);
 }
 
-function scorePanel(sc: Score) {
-  return h("div", { class: "frame score" },
-    h("div", { class: "big" }, `${sc.score}/5`),
-    h("div", null,
-      h("div", { class: "phase-name" }, "How it landed"),
-      h("p", { class: "small", style: { margin: 0 } }, sc.note),
-      sc.unsupported_claims?.length ? h("p", { class: "small muted", style: { margin: "6px 0 0" } }, `Not backed by your board: ${sc.unsupported_claims.join("; ")}`) : null));
+const SCORE_WORDS = ["", "Harmful", "Weak", "Adequate", "Strong", "Excellent"];
+const SCORE_MODS: Record<number, number> = { 1: -3, 2: -1, 3: 0, 4: 2, 5: 4 };
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}`;
+
+function scoreEffect(sc: Score, kind: ArgumentKind) {
+  const mod = SCORE_MODS[sc.score] ?? 0, shift = (sc.score - 3) * 3;
+  if (kind === "motion") return `${signed(mod)} to the judge's roll on this motion.`;
+  if (kind === "counter") return `${signed(mod)} to your counteroffer roll.`;
+  if (kind === "opening") return `Jury mood ${signed(Math.max(-2, Math.min(2, sc.score - 3)))}, and the prosecution's case ${signed(shift)}.`;
+  if (kind === "cross") return `The prosecution's case ${signed(shift)}.`;
+  if (kind === "closing") return `${signed(mod)} to the jury's roll, and the prosecution's case ${signed(shift * 2)} (closings count double).`;
+  return "";
+}
+
+function critiqueText(sc: Score) {
+  return [`Score ${sc.score}/5 (${SCORE_WORDS[sc.score]}). ${sc.note}`,
+    sc.strengths.length ? `Worked: ${sc.strengths.join(" ")}` : "",
+    sc.weaknesses.length ? `Hurt it: ${sc.weaknesses.join(" ")}` : "",
+    sc.tip ? `Tip: ${sc.tip}` : ""].filter(Boolean).join("\n");
+}
+
+function scorePanel(sc: Score, kind: ArgumentKind) {
+  const check = (ok: boolean, label: string, detail?: string) =>
+    h("div", { class: `crit ${ok ? "ok" : "no"}` }, h("span", { class: "mark", "aria-hidden": "true" }, ok ? "✓" : "✗"), h("span", null, label, detail ? h("span", { class: "muted" }, ` · ${detail}`) : null));
+  const board = boardItems(cf(), pr!);
+  const cited = sc.evidence_cited.map((id) => board.find((b) => b.id === id)?.title ?? id);
+  return h("div", { class: "frame coach stack" },
+    h("div", { class: "score" },
+      h("div", { class: "big" }, `${sc.score}/5`),
+      h("div", null, h("div", { class: "phase-name" }, SCORE_WORDS[sc.score] ?? ""), h("p", { class: "small", style: { margin: 0 } }, sc.note))),
+    h("div", { class: "effect" }, scoreEffect(sc, kind)),
+    h("div", { class: "rubric" },
+      check(!!sc.legal_basis, "Legal basis", kind === "opening" || kind === "closing" || kind === "cross" ? "juries need less law" : "cite the rule"),
+      check(cited.length > 0, "Evidence from your board", cited.length ? cited.join(", ") : "none cited"),
+      check(!!sc.relevance, "Relevance"),
+      check(!!sc.persuasion, "Persuasion"),
+      check(!sc.unsupported_claims.length, "No unsupported claims", sc.unsupported_claims.length ? sc.unsupported_claims.join("; ") : undefined)),
+    sc.strengths.length ? h("div", null, h("div", { class: "coach-h good" }, "What worked"), h("ul", null, sc.strengths.map((x) => h("li", null, x)))) : null,
+    sc.weaknesses.length ? h("div", null, h("div", { class: "coach-h bad" }, "What hurt it"), h("ul", null, sc.weaknesses.map((x) => h("li", null, x)))) : null,
+    sc.tip ? h("div", { class: "tip" }, h("div", { class: "coach-h" }, "Coach's tip"), h("p", { style: { margin: 0 } }, sc.tip)) : null,
+    sc.stronger_version ? h("details", null, h("summary", null, "Hear a stronger version"), h("p", { class: "stronger" }, sc.stronger_version)) : null,
+    h("details", { class: "small muted" }, h("summary", null, "How scoring works"),
+      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against the case board and California law (simplified). It checks four things: did you cite the law, point to evidence you actually have, address the real issue, and say it persuasively for this audience? Claims your board doesn't back up count against you."),
+      h("p", null, "1 Harmful (−3) · 2 Weak (−1) · 3 Adequate (0) · 4 Strong (+2) · 5 Excellent (+4). The number in brackets is added to the dice roll that follows.")));
 }
 
 // ---------- plea ----------
@@ -327,25 +368,26 @@ function pleaView() {
     p.offerTier = idx;
     const d = addDoc(p, "offer", "Plea offer", `${tier.terms}`);
     save();
-    speak(agent, `${c.prosecutor.name} (${c.prosecutor.style}) makes a plea offer to the defense lawyer in ${c.title}: "${tier.terms}". The Crown's case strength is ${caseStrength(c, p)}/100 (higher = more confident). Write what he says, 2-3 sentences, in character. Do not change the terms.`, "", undefined)
+    speak(agent, `${c.prosecutor.name} (${c.prosecutor.style}) makes a plea offer to the defense lawyer in ${c.title}: "${tier.terms}". The prosecution's case strength is ${caseStrength(c, p)}/100 (higher = more confident). Write what he says, 2-3 sentences, in character. Do not change the terms.`, "", undefined)
       .then((line) => { if (line) { d.body = `${tier.terms}\n\n${c.prosecutor.name}: "${line.replace(/^"|"$/g, "")}"`; save(); if (screen === "case" && pr?.phase === "plea") rerender(); } });
   }
   const offer = [...p.docs].reverse().find((d) => d.kind === "offer")!;
   return h("div", { class: "stack" },
-    h("div", { class: "row" }, h("div", { style: { width: "64px" } }, portrait(c.prosecutor.portraitSeed, c.prosecutor.name)), h("div", null, h("b", { class: "sc" }, c.prosecutor.name), h("div", { class: "meta" }, "For the Crown"))),
-    h("div", { class: "paper" }, h("span", { class: "stamp" }, "OFFER"), h("h3", null, "The Crown's offer"), h("div", { class: "typed" }, offer.body)),
+    h("div", { class: "row" }, h("div", { style: { width: "64px" } }, portrait(c.prosecutor.portraitSeed, c.prosecutor.name)), h("div", null, h("b", { class: "sc" }, c.prosecutor.name), h("div", { class: "meta" }, "For the People"))),
+    h("div", { class: "paper" }, h("span", { class: "stamp" }, "OFFER"), h("h3", null, "The People's offer"), h("div", { class: "typed" }, offer.body)),
     !p.pleaCountered
       ? h("details", { class: "frame" }, h("summary", { class: "sc", style: { cursor: "pointer", color: "var(--brass)" } }, "Counter the offer (once)"),
-        composer("Tell the Crown why this deal is too steep. Point to the weak spots in their case.", "Make the counteroffer", async (text, out) => {
+        composer("Tell the prosecutor why this deal is too steep. Point to the weak spots in their case.", "Make the counteroffer", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `${c.prosecutor.name} considers it`));
           const sc = await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text);
-          out.replaceChildren(scorePanel(sc));
+          out.replaceChildren(scorePanel(sc, "counter"));
+          addDoc(p, "note", "Your counteroffer", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
           const dice = counterPlea(c, p, career!, sc.score);
           save();
-          await showDice(dice, dice.success ? "The Crown sweetens the deal." : "The Crown holds firm.");
-          rerender();
+          await showDice(dice, dice.success ? "The prosecutor sweetens the deal." : "The prosecutor holds firm.");
+          out.append(h("button", { class: "small", onclick: () => rerender() }, dice.success ? "See the new offer" : "Back to the offer"));
         }))
-      : h("p", { class: "muted small" }, p.offerImproved ? "Your counter moved the Crown." : "The Crown wouldn't budge on your counter."),
+      : h("p", { class: "muted small" }, p.offerImproved ? "Your counter moved the prosecutor." : "The prosecutor wouldn't budge on your counter."),
     h("p", { class: "muted" }, `${cl.name} decides, but listens to you. Trust: ${attitudeWord(p.attitudes[cl.id] ?? 0).toLowerCase()}.`),
     h("button", { onclick: () => advise(true) }, `Advise ${cl.name.split(" ")[0]} to take the deal`),
     h("button", { class: "blood", onclick: () => advise(false) }, "Advise going to trial"));
@@ -354,7 +396,7 @@ function pleaView() {
 async function advise(take: boolean) {
   const c = cf(), p = pr!, cl = client(c);
   if (!take) {
-    addDoc(p, "note", "Plea rejected", `On counsel's advice, ${cl.name} rejected the Crown's offer. The case goes to trial.`);
+    addDoc(p, "note", "Plea rejected", `On counsel's advice, ${cl.name} rejected the prosecution's offer. The case goes to trial.`);
     p.trialStep = "opening"; setPhase(p, "trial"); save(); rerender(); window.scrollTo(0, 0);
     return;
   }
@@ -364,7 +406,7 @@ async function advise(take: boolean) {
     acceptPlea(c, p);
     addDoc(p, "verdict", "Plea entered", `${cl.name} pleads guilty on the following terms: ${p.result!.text}`);
   } else {
-    addDoc(p, "note", "Client refused the plea", `${cl.name} refused the Crown's offer against counsel's advice. The case goes to trial.`);
+    addDoc(p, "note", "Client refused the plea", `${cl.name} refused the prosecution's offer against counsel's advice. The case goes to trial.`);
     p.trialStep = "opening"; setPhase(p, "trial");
   }
   save(); rerender(); window.scrollTo(0, 0);
@@ -377,24 +419,23 @@ function trialView() {
   const step = p.trialStep ?? "opening";
   if (step === "opening") {
     return h("div", { class: "stack" },
-      h("p", null, `Courtroom 3, ${c.judge.name} presiding. Twelve tired citizens of Port Varrow in the box. ${c.prosecutor.name} has opened for the Crown.`),
+      h("p", null, `Courtroom 3, ${c.judge.name} presiding. Twelve tired Los Angeles County jurors in the box. ${c.prosecutor.name} has opened for the prosecution.`),
       h("div", { class: "section-title" }, "Your opening statement"),
       composer("Tell the jury the story they'll hear. Juries want a story, not citations.", "Deliver the opening", async (text, out) => {
         out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
         const sc = await evaluate(agent, c, p, "opening", "Defense opening statement to the jury", text);
         scoreOpening(p, sc.score);
-        addDoc(p, "note", "Defense opening statement", text);
+        addDoc(p, "note", "Defense opening statement", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
         p.trialStep = "cross"; save();
-        out.replaceChildren(scorePanel(sc));
-        toast(sc.score >= 4 ? "The jury leans in." : sc.score <= 2 ? "A juror checks the clock." : "The jury takes it in.");
-        setTimeout(rerender, 900);
+        out.replaceChildren(h("p", { class: "muted" }, sc.score >= 4 ? "The jury leans in." : sc.score <= 2 ? "A juror checks the clock." : "The jury takes it in."), scorePanel(sc, "opening"),
+          h("button", { class: "wide", onclick: () => { rerender(); window.scrollTo(0, 0); } }, "The People call their witnesses"));
       }));
   }
   if (step === "cross") {
     const wits = c.characters.filter((x) => x.testifies);
     return h("div", null,
-      h("p", null, "The Crown calls its witnesses. Each one is yours to cross-examine: four questions, then they step down. What comes out on the stand hits the Crown harder than anything in discovery."),
-      h("div", { class: "section-title" }, "Crown witnesses"),
+      h("p", null, "The People call their witnesses. Each one is yours to cross-examine: four questions, then they step down. What comes out on the stand hits the prosecution harder than anything in discovery."),
+      h("div", { class: "section-title" }, "prosecution witnesses"),
       wits.map((w) => h("div", { class: "item" }, portrait(w.portraitSeed, w.name),
         h("div", null, h("b", null, w.name), h("span", { class: "meta" }, w.role)),
         h("button", { class: "small", disabled: p.crossDone.includes(w.id), onclick: () => talk(w.id, "cross") }, p.crossDone.includes(w.id) ? "Done" : "Cross-examine"))),
@@ -407,10 +448,11 @@ function trialView() {
       out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
       const sc = await evaluate(agent, c, p, "closing", "Defense closing argument to the jury", text);
       scoreClosing(p, sc.score);
-      addDoc(p, "note", "Defense closing argument", text);
-      out.replaceChildren(scorePanel(sc));
+      addDoc(p, "note", "Defense closing argument", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
       save();
-      await new Promise((r) => setTimeout(r, 700));
+      const go = h("button", { class: "wide blood" }, "The jury retires") as HTMLButtonElement;
+      out.replaceChildren(scorePanel(sc, "closing"), go);
+      await new Promise<void>((r) => go.addEventListener("click", () => { go.disabled = true; r(); }));
       const { dice, result } = rollVerdict(c, p, career!);
       save();
       await showDice(dice, `The jury returns: ${outcomeLabel(result.outcome).toLowerCase()}.`);
@@ -433,9 +475,9 @@ function verdictView() {
   return h("div", { class: "stack" },
     h("div", { class: "paper" }, h("span", { class: "stamp inline" }, outcomeLabel(r.outcome).toUpperCase()), h("h3", null, r.outcome === "plea" ? "Plea entered" : "Verdict"), h("div", { class: "typed" }, r.text), narr),
     h("div", { class: "frame" },
-      h("div", { class: "row" }, h("span", null, "Outcome bonus"), h("span", { class: "spacer" }), h("b", null, crowns(r.fee))),
+      h("div", { class: "row" }, h("span", null, "Outcome bonus"), h("span", { class: "spacer" }), h("b", null, dollars(r.fee))),
       h("div", { class: "row" }, h("span", null, "Reputation"), h("span", { class: "spacer" }), h("b", null, `${r.rep >= 0 ? "+" : ""}${r.rep}`)),
-      h("div", { class: "row" }, h("span", null, "Crown's case at the end"), h("span", { class: "spacer" }), h("b", null, `${caseStrength(c, p)} (started ${startingStrength(c)})`))),
+      h("div", { class: "row" }, h("span", null, "prosecution's case at the end"), h("span", { class: "spacer" }), h("b", null, `${caseStrength(c, p)} (started ${startingStrength(c)})`))),
     h("p", { class: "muted small" }, won ? "Not every win is a walk-out. This one counts." : "Some files close badly. The city doesn't care, and tomorrow there'll be another."),
     h("button", { onclick: () => { closeCase(c, p, career!); save(); pr = null; screen = "office"; rerender(); } }, "Close the file"));
 }
@@ -498,11 +540,13 @@ function openConversation(conv: Conversation) {
       const asked = conv.lines.filter((l) => l.speaker.kind === "player" || l.speaker.kind === "character")
         .map((l) => `${l.speaker.kind === "player" ? "DEFENSE" : "WITNESS"}: ${l.text}`).join("\n");
       if (asked) {
-        toast("The jury weighs the cross-examination...");
-        const sc = await evaluate(agent, c, p, "cross", `Cross-examination of Crown witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, asked);
+        toast("Your coach is reviewing the cross-examination...", 6000);
+        const sc = await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, asked);
         scoreCross(p, sc.score);
-        addDoc(p, "note", `Cross-examination of ${ch.name}`, `${asked}\n\nScore ${sc.score}/5. ${sc.note}`);
-        toast(`Cross-examination: ${sc.score}/5. ${sc.note}`, 5000);
+        addDoc(p, "note", `Cross-examination of ${ch.name}`, `${asked}\n\n— Coach's notes —\n${critiqueText(sc)}`);
+        save(); rerender();
+        sheet(h("h2", null, `Your cross of ${ch.name}`), scorePanel(sc, "cross"));
+        return;
       }
     }
     save(); rerender();
@@ -600,8 +644,8 @@ function openBoard() {
   const c = cf(), p = pr;
   const items = boardItems(c, p);
   sheet(h("h2", null, "Case board"),
-    h("p", { class: "muted small" }, "The Crown's evidence, weighted by how much it hurts you, plus what you've found. Only what's here counts in your arguments."),
-    h("div", { class: "section-title" }, "Crown's evidence"),
+    h("p", { class: "muted small" }, "The prosecution's evidence, weighted by how much it hurts you, plus what you've found. Only what's here counts in your arguments."),
+    h("div", { class: "section-title" }, "prosecution's evidence"),
     items.filter((i) => i.kind === "evidence").map((i) => h("div", { class: `boarditem ${i.suppressed ? "out" : ""}` },
       h("div", { class: "row" }, h("b", { class: "spacer" }, i.title), i.suppressed ? h("span", { class: "tag good" }, "Suppressed") : i.weight < i.base ? h("span", { class: "tag good" }, "Weakened") : null),
       h("div", { class: "txt small" }, i.text), h("div", { class: "w" }, h("i", { style: { width: `${(evidenceWeight(c, p, i.id) / 25) * 100}%` } })))),

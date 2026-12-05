@@ -74,7 +74,7 @@ export interface MotionDef {
   id: string;
   name: string;                 // "Motion to suppress the station-house statement"
   summary: string;              // one line on what it asks
-  rule: string;                 // legal code rule id, e.g. "PV-3"
+  rule: string;                 // legal code rule id, e.g. "Miranda"
   difficulty: number;           // 0..8 added to base 10
   supportedBy: string[];        // fact ids; with none found, difficulty +8
   effects: MotionEffect[];

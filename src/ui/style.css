@@ -180,3 +180,16 @@ textarea::placeholder, input::placeholder { color: #6f6858; font-style: italic; 
 .score { display: flex; gap: 14px; align-items: center; }
 .score .big { font: 700 44px var(--display); color: var(--brass); line-height: 1; }
 .offline { font: 13px var(--type); color: #e0b57a; border: 1px dashed #7a5a2e; padding: 8px 10px; margin-bottom: 14px; }
+
+/* coach feedback */
+.coach .effect { font: 14px var(--type); color: var(--paper2); border-left: 2px solid var(--brass); padding-left: 10px; }
+.rubric { display: grid; gap: 4px; font-size: 15px; }
+.crit { display: grid; grid-template-columns: 22px minmax(0,1fr); gap: 6px; }
+.crit .mark { font-weight: 700; }
+.crit.ok .mark { color: var(--good); } .crit.no .mark { color: var(--blood-hi); }
+.coach-h { font: 600 14px var(--sc); letter-spacing: .08em; color: var(--brass); margin-bottom: 2px; }
+.coach-h.good { color: var(--good); } .coach-h.bad { color: var(--blood-hi); }
+.coach ul { margin: 0; padding-left: 18px; font-size: 15px; }
+.coach .tip { background: rgba(194,160,100,.08); border: 1px dashed var(--brass-dim); padding: 10px 12px; }
+.coach details summary { cursor: pointer; color: var(--brass); font: 600 16px var(--display); }
+.coach .stronger { font-style: italic; margin: 8px 0 0; padding-left: 12px; border-left: 2px solid var(--good); }

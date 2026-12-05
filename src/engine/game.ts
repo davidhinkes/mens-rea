@@ -101,7 +101,7 @@ export function evidenceWeight(cf: CaseFile, pr: CaseProgress, evId: string): nu
 
 export function caseStrength(cf: CaseFile, pr: CaseProgress): number {
   let s = cf.evidence.reduce((sum, e) => sum + evidenceWeight(cf, pr, e.id), 0);
-  // Damaging facts the defense learns don't change the Crown's case: the Crown doesn't know them.
+  // Damaging facts the defense learns don't change the prosecution's case: the DA doesn't know them.
   if (pr.chargeReduced) s -= 10;
   s += pr.strengthShift;
   return Math.round(clamp(s, 0, 100));
@@ -249,7 +249,7 @@ export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motio
     { label: "Precedent", value: career.skills.precedent },
     { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
   ];
-  const policeRule = ["PV-3", "PV-4", "PV-5"].includes(m.rule);
+  const policeRule = ["Miranda", "4th Am / PC 1538.5", "EC 1400"].includes(m.rule);
   if (career.backstory === "ex_cop" && policeRule) mods.push({ label: "Ex-cop instincts", value: 2 });
   const dice = check(m.name, motionDC(cf, pr, career, motionId), mods, rng);
   pr.log.push(dice);

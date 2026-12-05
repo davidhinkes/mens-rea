@@ -1,16 +1,16 @@
 {
   "id": "vance",
-  "title": "The Crown v. Ruth Vance",
+  "title": "People v. Ruth Vance",
   "type": "shoplifting turned robbery",
-  "blurb": "A retired ferry cook grabbed antibiotics off a pharmacy shelf. The guard says she shoved him. Now it's a felony.",
-  "setting": "Hollis Market, Quay Street, 9:40 on a wet Tuesday night. Ruth Vance, 61, walked out of the pharmacy aisle with two boxes of amoxicillin in her coat. Store guard Dale Briggs stopped her at the door. Briggs says she shoved him and he fell, spraining his wrist. Officer Lena Doyle arrested Vance and took a statement at the Quay Street station.",
+  "blurb": "A retired ferry cook walked out of a San Pedro market with antibiotics in her coat. The guard says she shoved him. Under California law, that turns petty theft into robbery.",
+  "setting": "Hollis Market, Gaffey Street, San Pedro, 9:40 on a foggy Tuesday night. Ruth Vance, 61, walked out of the pharmacy aisle with two boxes of amoxicillin ($84) in her coat. Store security guard Dale Briggs stopped her at the door. Briggs says she shoved him and he fell, spraining his wrist. Officer Lena Doyle of LAPD Harbor Division arrested Vance and took a statement at the Harbor station. The DA filed one count of second-degree robbery (Penal Code 211), on the theory that force used to get away with the goods is robbery (People v. Estes).",
   "clientId": "ruth",
   "charge": {
-    "code": "PV-12.2",
-    "name": "Robbery in the second degree"
+    "code": "PC 211",
+    "name": "Second-degree robbery"
   },
   "lesserCharge": {
-    "code": "PV-12.1",
+    "code": "PC 484/488",
     "name": "Petty theft"
   },
   "truth": "Ruth took the antibiotics for her grandson Eli, 7, who has a chest infection; her pension ran out and the clinic wanted cash. At the door Briggs grabbed her by the coat collar and yanked; the floor near aisle 4 had just been mopped, and both went down. She never pushed him. Briggs had been fired from a previous security job for roughing up a teenager. After the incident he asked the manager, Priya Hale, to 'lose' the aisle 4 camera footage because it showed him grabbing a pensioner; she let the footage be overwritten and logged the camera as broken, though the maintenance log shows it working. At the station Officer Doyle started questioning Ruth before giving the custody warning, because the sergeant wanted the paperwork done before shift change.",
@@ -21,8 +21,8 @@
       "role": "client, retired ferry cook",
       "side": "client",
       "age": 61,
-      "personality": "Proud, dry, ashamed and hiding it behind briskness. Cooked on the Varrow ferries for thirty years.",
-      "voice": "Short sentences, ferry slang, calls the lawyer 'love' once she warms up. Never cries in front of anyone.",
+      "personality": "Proud, dry, ashamed and hiding it behind briskness. Cooked on the Catalina ferries for thirty years.",
+      "voice": "Short sentences, harbor slang, calls the lawyer 'hon' once she warms up. Never cries in front of anyone.",
       "wants": "To keep her grandson out of this and not go to prison. She'd rather plead to something small than drag Eli's name into court.",
       "hides": "That she did take the pills, and why. She is embarrassed about the money and scared social services will look at Eli's home.",
       "startAttitude": 0,
@@ -47,7 +47,7 @@
     {
       "id": "doyle",
       "name": "Officer Lena Doyle",
-      "role": "arresting officer",
+      "role": "arresting officer, LAPD Harbor Division",
       "side": "prosecution",
       "age": 29,
       "personality": "Earnest, tired, three years on the job. Not a bad cop; a cop with a bad sergeant.",
@@ -89,20 +89,20 @@
   "evidence": [
     {
       "id": "ev_statement",
-      "name": "Station statement of Ruth Vance",
-      "description": "Typed statement signed by the accused at Quay Street station: 'I took them, I'm sorry. I pushed him to get out the door.'",
+      "name": "Ruth Vance's statement at Harbor station",
+      "description": "Signed statement: 'I took them, I'm sorry. I pushed him to get out the door.' Miranda advisement form signed at 11:02 pm.",
       "weight": 25
     },
     {
       "id": "ev_guard",
-      "name": "Witness statement of Dale Briggs",
-      "description": "Briggs states the accused shoved him with both hands at the exit, causing him to fall.",
+      "name": "Statement of security guard Dale Briggs",
+      "description": "Briggs states the defendant shoved him with both hands at the exit to get away, causing him to fall.",
       "weight": 25
     },
     {
       "id": "ev_goods",
       "name": "Recovered goods and inventory record",
-      "description": "Two boxes of amoxicillin (value 84 crowns) recovered from the accused's coat; pharmacy inventory confirms they were unpaid.",
+      "description": "Two boxes of amoxicillin ($84) recovered from the defendant's coat; pharmacy inventory confirms they were unpaid.",
       "weight": 20
     },
     {
@@ -132,7 +132,7 @@
     {
       "id": "f_eli",
       "topic": "who the pills were for",
-      "text": "The pills were for Ruth's grandson Eli, 7, who has a chest infection. Her pension had run out and the clinic wanted cash.",
+      "text": "The pills were for Ruth's grandson Eli, 7, who has a chest infection. Her Social Security check had run out and the urgent care clinic wanted cash.",
       "knownBy": [
         "ruth"
       ],
@@ -151,7 +151,7 @@
     {
       "id": "f_no_warning",
       "topic": "how the station questioning went",
-      "text": "Officer Doyle started asking Ruth questions at the station before telling her she could stay silent or have a lawyer.",
+      "text": "Officer Doyle started questioning Ruth at the station before reading her Miranda rights.",
       "knownBy": [
         "ruth",
         "doyle"
@@ -168,7 +168,7 @@
     {
       "id": "f_sergeant",
       "topic": "why the warning came late",
-      "text": "Doyle admits the sergeant told her to get the statement signed before shift change, and the warning came after the questions.",
+      "text": "Doyle admits the sergeant told her to get the statement signed before shift change: she asked questions first and read Miranda afterward, then had Ruth repeat it.",
       "knownBy": [
         "doyle"
       ],
@@ -226,7 +226,7 @@
     {
       "id": "f_briggs_prior",
       "topic": "the guard's past",
-      "text": "Briggs was fired from Dockside Security two years ago for roughing up a 16-year-old shoplifter.",
+      "text": "Briggs was fired from Harborside Security two years ago for roughing up a 16-year-old shoplifter.",
       "knownBy": [
         "lead:history"
       ],
@@ -312,8 +312,8 @@
     {
       "id": "m_suppress",
       "name": "Motion to suppress the station statement",
-      "summary": "Exclude Ruth's signed statement because she was questioned before the custody warning.",
-      "rule": "PV-3",
+      "summary": "Exclude Ruth's statement: she was questioned before Miranda warnings, and warning her afterward doesn't cure it (Seibert).",
+      "rule": "Miranda",
       "difficulty": 2,
       "supportedBy": [
         "f_no_warning",
@@ -328,9 +328,9 @@
     },
     {
       "id": "m_footage",
-      "name": "Motion for a lost-evidence instruction",
-      "summary": "Ask the court to tell the jury to assume the missing footage would have favored Ruth.",
-      "rule": "PV-7",
+      "name": "Trombetta motion: lost-evidence instruction",
+      "summary": "Ask the court to instruct the jury it may infer the destroyed aisle 4 footage would have favored Ruth.",
+      "rule": "Trombetta",
       "difficulty": 4,
       "supportedBy": [
         "f_camera_log",
@@ -349,9 +349,9 @@
     },
     {
       "id": "m_dismiss",
-      "name": "Motion to dismiss the robbery count",
-      "summary": "The force came from the guard, not Ruth, so the robbery element fails; only petty theft can stand.",
-      "rule": "PV-12.2",
+      "name": "PC 995 motion to dismiss the robbery count",
+      "summary": "The preliminary hearing evidence doesn't show Ruth used force or fear: the guard grabbed her and they slipped. At most this is petty theft.",
+      "rule": "PC 995",
       "difficulty": 6,
       "supportedBy": [
         "f_grab",
@@ -362,49 +362,69 @@
           "kind": "reduce_charge"
         }
       ]
+    },
+    {
+      "id": "m_prior",
+      "name": "Motion in limine to admit the guard's prior use of force",
+      "summary": "Under Evidence Code 1103, Ruth may show Briggs's violent character to argue he was the aggressor.",
+      "rule": "EC 1103",
+      "difficulty": 3,
+      "supportedBy": [
+        "f_briggs_prior"
+      ],
+      "effects": [
+        {
+          "kind": "strength",
+          "amount": -5
+        },
+        {
+          "kind": "jury",
+          "amount": 1
+        }
+      ]
     }
   ],
   "pleaTiers": [
     {
       "minStrength": 70,
-      "terms": "Plead guilty to robbery in the second degree. Eighteen months, the Crown asks for half suspended.",
+      "terms": "Plead guilty to second-degree robbery (PC 211). Low term: 2 years in state prison. It counts as a strike.",
       "rating": 0
     },
     {
       "minStrength": 45,
-      "terms": "Plead guilty to petty theft. Ninety days in the Quay Street women's unit.",
+      "terms": "Plead guilty to petty theft (PC 484/488), a misdemeanor. 90 days in county jail, 1 year of summary probation.",
       "rating": 1
     },
     {
       "minStrength": 20,
-      "terms": "Plead guilty to petty theft. Time served and 84 crowns restitution.",
+      "terms": "Plead guilty to petty theft. Time served, $84 restitution, 1 year of summary probation.",
       "rating": 2
     },
     {
       "minStrength": 0,
-      "terms": "The Crown drops the robbery count. Petty theft diverted to the community court: no conviction if she stays out of trouble for a year.",
+      "terms": "The People dismiss the robbery count. Petty theft goes to misdemeanor diversion (PC 1001.95): no conviction if Ruth stays out of trouble for a year.",
       "rating": 3
     }
   ],
   "outcomes": {
-    "acquittal": "Not guilty. Ruth walks out onto Quay Street in the rain with her coat collar turned up. She doesn't thank you; she squeezes your arm hard enough to hurt.",
-    "lesser": "Not guilty of robbery. Guilty of petty theft. The judge gives her sixty days, suspended, and restitution. Ruth goes home to Eli.",
-    "hung": "The jury can't agree. The Crown, tired of the case, offers petty theft with time served. Ruth takes it.",
-    "guilty": "Guilty of robbery in the second degree. Eighteen months. Ruth asks you to call her neighbor about Eli."
+    "acquittal": "Not guilty on every count. Ruth walks out onto Pacific Avenue in the fog with her collar turned up. She doesn't thank you; she squeezes your arm hard enough to hurt.",
+    "lesser": "Not guilty of robbery. Guilty of petty theft, a misdemeanor. The judge gives her summary probation and restitution. Ruth goes home to Eli.",
+    "hung": "The jury hangs. Rather than retry a 61-year-old over $84 of antibiotics, the DA offers misdemeanor petty theft with time served. Ruth takes it.",
+    "guilty": "Guilty of second-degree robbery. Two years in state prison, and a strike on her record. Ruth asks you to call her neighbor about Eli."
   },
   "prosecutor": {
-    "name": "Crown Attorney Malcolm Strand",
-    "style": "Silver-haired, polite, merciless with numbers. Treats every case as a stat on his wall.",
+    "name": "Deputy DA Malcolm Strand",
+    "style": "Silver-haired, polite, merciless with numbers. Treats every case as a stat on his office wall.",
     "portraitSeed": 67
   },
   "judge": {
     "name": "Judge Imelda Okafor",
-    "temperament": "Sharp, impatient with theatrics, a stickler for procedure. Respects lawyers who cite the code.",
+    "temperament": "LA County Superior Court. Sharp, impatient with theatrics, a stickler for procedure. Respects lawyers who cite the code and the case law.",
     "portraitSeed": 71
   },
   "fee": {
     "appointed": true,
-    "retainer": 300,
+    "retainer": 350,
     "bonusFull": 0,
     "bonusPartial": 0
   },

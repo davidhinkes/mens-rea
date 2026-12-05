@@ -10,10 +10,11 @@ import { validateCase } from "../engine/validate";
 import type { Agent, Msg, Tool } from "./agent";
 import { TIER } from "./models";
 
-const WORLD = `SETTING: Port Varrow, an invented rain-soaked harbor city. Shipping has mostly left, the docks are half automated, the dockworkers' union is losing, and the courts are buried in cases. Currency is crowns. Police are "the Watch" informally but officially the Varrow Police; prosecutors are Crown Attorneys.
+const WORLD = `SETTING: San Pedro and the Port of Los Angeles, Los Angeles County, California, present day. Fog off the harbor, automated cranes, longshore families, refinery smell, Pacific Avenue bars. Cases are prosecuted by the LA County District Attorney ("the People") in LA County Superior Court; police are LAPD Harbor Division. Real California law applies, simplified for play. Money is in dollars.
+REALISM: behave like real people in a real California criminal case. Use real legal procedure and vocabulary (arraignment, preliminary hearing, Miranda, plea, strike, probation). Never invent statutes or case law.
 TONE: grounded and a little grim, with occasional dry humor. Real people with mixed motives. Adult audience: plain language, some swearing is fine where in character.`;
 
-const LEGAL = "PORT VARROW CODE (the only law that exists in this world):\n" +
+const LEGAL = "CALIFORNIA LAW THE GAME USES (simplified; cite these ids):\n" +
   LEGAL_CODE.map((r) => `${r.id} ${r.title}: ${r.text}`).join("\n");
 
 const charName = (cf: CaseFile, id: string) => cf.characters.find((c) => c.id === id)?.name ?? id;
@@ -58,9 +59,9 @@ export async function characterTurn(
     `WHO YOU ARE: ${ch.personality}\nHOW YOU TALK: ${ch.voice}\nWHAT YOU WANT: ${ch.wants}\nWHAT YOU'RE RELUCTANT ABOUT: ${ch.hides}`,
     `YOUR ATTITUDE toward the lawyer: ${attitudeWord(pr.attitudes[ch.id] ?? 0)}. The lawyer is ${career.name}, a defense attorney representing ${charName(cf, cf.clientId)}. Locally known as "${backstory.name}": ${backstory.tagline}`,
     inCourt
-      ? `SCENE: You are on the witness stand in Judge ${cf.judge.name.replace(/^Judge /, "")}'s courtroom, being cross-examined by the defense. Answer the question asked, briefly (1-3 sentences). You are a ${ch.side} witness.`
+      ? `SCENE: You are on the witness stand in LA County Superior Court, ${cf.judge.name} presiding, being cross-examined by the defense. Answer the question asked, briefly (1-3 sentences). You are a ${ch.side} witness.`
       : conv.context === "intake"
-        ? "SCENE: First meeting with your lawyer in a cramped office by the docks; rain on the window."
+        ? "SCENE: First meeting with your lawyer in a cramped office above a bait shop on 22nd Street, fog against the window."
         : `SCENE: The defense lawyer has come to talk to you before trial. You can end the conversation if pushed too hard.`,
     avail.length ? `THINGS YOU CAN SAY if relevant (in your own words, only when it fits):\n${avail.map((f) => `- ${f.text}`).join("\n")}` : "",
     guarded.length
@@ -138,6 +139,8 @@ export function cleanReply(t: string) {
 export interface Score {
   score: number; legal_basis: number; evidence_cited: string[]; relevance: number; persuasion: number;
   unsupported_claims: string[]; note: string;
+  /** Teaching feedback (the game doubles as a lesson in argument). */
+  strengths: string[]; weaknesses: string[]; tip: string; stronger_version: string;
 }
 
 export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "closing" | "advice";
@@ -147,8 +150,8 @@ export async function evaluate(
 ): Promise<Score> {
   const board = boardItems(cf, pr).filter((b) => !b.suppressed);
   const audience = kind === "motion" ? `Judge ${cf.judge.name.replace(/^Judge /, "")} (${cf.judge.temperament})`
-    : kind === "counter" ? `Crown Attorney ${cf.prosecutor.name.replace(/^Crown Attorney /, "")} (${cf.prosecutor.style})`
-    : kind === "advice" ? "the client" : "a jury of twelve Port Varrow citizens";
+    : kind === "counter" ? `${cf.prosecutor.name} (${cf.prosecutor.style})`
+    : kind === "advice" ? "the client" : "a jury of twelve Los Angeles County residents";
   const prompt = `You are the impartial scorer in the legal game Mens Rea. Score the defense lawyer's argument from 1 to 5.
 
 ${LEGAL}
@@ -161,7 +164,7 @@ THE DEFENSE'S CASE BOARD (the only facts the lawyer may rely on):
 ${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}
 
 RUBRIC (each 0 or 1, then overall score 1-5):
-- legal_basis: cites or clearly applies a relevant Port Varrow Code rule (juries need less law; judges need it)
+- legal_basis: cites or clearly applies a relevant rule of California law from the list above (juries need less law; judges need it)
 - evidence_cited: ids of board items the argument actually relies on
 - relevance: addresses the actual issue in front of this audience
 - persuasion: clear, organized, suited to the audience (judges want law, juries want a story)
@@ -171,31 +174,44 @@ Scale: 1 = harmful or empty, 2 = weak, 3 = adequate, 4 = strong, 5 = excellent a
 ARGUMENT:
 """${argument.slice(0, 4000)}"""
 
-Reply with only JSON: {"score": 1-5, "legal_basis": 0|1, "evidence_cited": [ids], "relevance": 0|1, "persuasion": 0|1, "unsupported_claims": [short strings], "note": "one sentence of feedback, max 25 words, plain and specific"}`;
+This is also a teaching game: the player wants to learn how to argue well. Coach them like a sharp, kind trial-advocacy instructor. Be specific to what they actually wrote, quote short phrases of theirs where useful, and never invent facts that aren't on the board.
+
+Reply with only JSON:
+{"score": 1-5, "legal_basis": 0|1, "evidence_cited": [ids], "relevance": 0|1, "persuasion": 0|1,
+ "unsupported_claims": [short strings],
+ "note": "the one-sentence verdict on the argument, max 25 words",
+ "strengths": ["1-2 specific things that worked, max 20 words each; empty if nothing did"],
+ "weaknesses": ["1-3 specific problems, max 20 words each, e.g. a missing rule citation, an unsupported claim, the wrong audience"],
+ "tip": "the single most useful change for next time, max 30 words",
+ "stronger_version": "a better version of their argument in 2-4 sentences, in the lawyer's voice, using only board items and real code rules"}`;
   try {
     const r = await agent.json<Score>(prompt, { tier: TIER.evaluator, effort: "low", mock: { role: "evaluator" } });
     const score = Math.max(1, Math.min(5, Math.round(Number(r.score) || 3)));
-    return { ...r, score, evidence_cited: r.evidence_cited ?? [], unsupported_claims: r.unsupported_claims ?? [], note: String(r.note ?? "") };
+    const list = (x: unknown) => (Array.isArray(x) ? x.map(String).filter(Boolean).slice(0, 3) : []);
+    return {
+      ...r, score, evidence_cited: list(r.evidence_cited), unsupported_claims: list(r.unsupported_claims), note: String(r.note ?? ""),
+      strengths: list(r.strengths), weaknesses: list(r.weaknesses), tip: String(r.tip ?? ""), stronger_version: String(r.stronger_version ?? ""),
+    };
   } catch {
-    return { score: 3, legal_basis: 0, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "The scorer couldn't be reached, so this counts as an average argument." };
+    return { score: 3, legal_basis: 0, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "The scorer couldn't be reached, so this counts as an average argument.", strengths: [], weaknesses: [], tip: "", stronger_version: "" };
   }
 }
 
 // ---------- narration ----------
 
 export async function narrateRuling(agent: Agent, cf: CaseFile, m: MotionDef, argument: string, granted: boolean) {
-  const prompt = `Mens Rea, a legal drama in Port Varrow. ${WORLD}
+  const prompt = `Mens Rea, a California legal drama. ${WORLD}
 ${cf.title}. The defense argued: "${m.name}" (${m.summary}; rule ${m.rule}).
 Defense argument: """${argument.slice(0, 1500)}"""
 The ruling has ALREADY been decided by the game: the motion is ${granted ? "GRANTED" : "DENIED"}.
-Write the Crown's response (${cf.prosecutor.name}: ${cf.prosecutor.style}) and the judge's ruling (${cf.judge.name}: ${cf.judge.temperament}). Each 1-3 sentences, in character, referring to the defense's actual points. Do not invent new evidence.
+Write the prosecutor's response (${cf.prosecutor.name}: ${cf.prosecutor.style}) and the judge's ruling (${cf.judge.name}: ${cf.judge.temperament}). Each 1-3 sentences, in character, referring to the defense's actual points. Do not invent new evidence.
 Reply with only JSON: {"prosecutor": string, "judge": string}`;
   try { return await agent.json<{ prosecutor: string; judge: string }>(prompt, { tier: TIER.narration, mock: { role: "ruling" } }); }
-  catch { return { prosecutor: "The Crown opposes.", judge: granted ? "Granted." : "Denied." }; }
+  catch { return { prosecutor: "The People oppose.", judge: granted ? "Granted." : "Denied." }; }
 }
 
 export async function speak(agent: Agent, prompt: string, fallback: string, onText?: (t: string) => void) {
-  try { return (await agent.text(`Mens Rea, a legal drama in Port Varrow. ${WORLD}\n\n${prompt}\n\nReply with the words only, no preamble.`, { tier: TIER.narration, onText, mock: { role: "narration" } })).trim(); }
+  try { return (await agent.text(`Mens Rea, a California legal drama. ${WORLD}\n\n${prompt}\n\nReply with the words only, no preamble.`, { tier: TIER.narration, onText, mock: { role: "narration" } })).trim(); }
   catch { return fallback; }
 }
 
@@ -212,28 +228,28 @@ Give ONE observation or nudge to the lawyer, in second person, max 25 words, sha
 
 // ---------- case generation ----------
 
-const CASE_TYPES = ["drunk boat-driving (impaired operation of a vessel)", "bar fight assault", "insurance fraud", "warehouse burglary", "pickpocketing on the ferry", "assault on a union picket line", "a fixed card game (fraud)", "car-park robbery"];
+const CASE_TYPES = ["DUI after a longshore shift (VC 23152)", "boating under the influence in the harbor (HN 655)", "bar fight on Pacific Avenue (PC 245(a)(4) or battery)", "workers' comp or insurance fraud (PC 550)", "commercial burglary of a port warehouse (PC 459)", "shoplifting that the store calls burglary (PC 459.5 vs 459)", "scuffle on a union picket line (assault/battery)", "theft by false pretenses from an elderly neighbor (PC 532/487)"];
 
 export async function generateCase(agent: Agent, career: Career, example: CaseFile, onProgress?: (t: string) => void): Promise<CaseFile> {
   const type = CASE_TYPES[Math.floor(Math.random() * CASE_TYPES.length)];
   const diff = career.reputation >= 4 ? 3 : career.reputation >= 1 ? 2 : 1;
   const paying = Math.random() < 0.7;
-  const base = `You write cases for Mens Rea, a legal-procedural CRPG set in Port Varrow. ${WORLD}
+  const base = `You write cases for Mens Rea, a legal-procedural CRPG set in San Pedro and the Port of Los Angeles under real California law. ${WORLD}
 
 ${LEGAL}
 
 Write ONE new criminal case of this type: ${type}. Difficulty ${diff} of 3. The defense lawyer has reputation ${career.reputation} (-5..10).
-${paying ? `The client is paying privately: retainer ${[0, 100, 300, 600][diff]}-${[0, 250, 600, 1200][diff]} crowns, with an outcome bonus (bonusFull for acquittal, bonusPartial for a good plea or lesser charge). Low reputation means low retainer and big bonus.` : "Court-appointed: fee.appointed true, retainer 200-350, bonuses 0."}
+${paying ? `The client is paying privately: retainer $${[0, 500, 1500, 4000][diff]}-$${[0, 1500, 4000, 10000][diff]}, with an outcome bonus (bonusFull for acquittal, bonusPartial for a good plea or lesser charge). Low reputation means low retainer and big bonus.` : "Court-appointed from the bar panel: fee.appointed true, retainer 300-500, bonuses 0."}
 
 Follow the EXACT JSON structure of the example below (same keys and types). Requirements:
 - 4-6 characters including the client (side "client"); at least one prosecution witness with "testifies": true; others "neutral" or "prosecution". Give every character a distinct personality and voice; real people with mixed motives. Some can be funny.
 - 3-5 evidence items with weights 5-25 summing to 55-90.
 - 7-10 facts. Each fact has a non-spoiling "topic". At least 4 facts help the defense and undercut evidence or support a motion; 1-2 facts hurt the client (helpsDefense false), e.g. a partial admission, creating a moral dilemma. Facts are known by characters (ids) or by leads ("lead:<lead id>"). Use unlock conditions: attitude thresholds (0-2), skill checks (dc 10-16, skills: precedent, rhetoric, suspicion, empathy, composure, memory, conscience, ambition), or "shown" ids.
 - 2-4 leads (blocks 1, money 0-200).
-- 2-3 motions citing real code ids above, each with supportedBy fact ids and effects (suppress/strength/reduce_charge/jury). Only use reduce_charge if there is a lesserCharge.
+- 2-4 motions citing rule ids from the list above (real California procedure: PC 1538.5 suppression, Miranda, PC 995, Trombetta, in limine under EC 352/1101/1103, etc.), each with supportedBy fact ids and effects (suppress/strength/reduce_charge/jury). Only use reduce_charge if there is a lesserCharge.
 - 3-4 plea tiers sorted by minStrength descending, last minStrength 0, ratings 0..3.
 - "truth" is the full hidden story; the client may or may not be guilty (about half are guilty of something).
-- Outcome texts are 1-2 vivid sentences each. Names should fit a gritty port city; avoid the example's names.
+- Charges, sentences and plea terms must be realistic for California (misdemeanor county jail and probation, felony state prison terms, strikes, diversion). Outcome texts are 1-2 vivid sentences each. Names should fit the diverse South Bay and harbor communities; avoid the example's names.\n- charge.code and lesserCharge.code must be rule ids from the list above.
 - id: a short lowercase slug; blocks 4-5; difficulty ${diff}.
 
 EXAMPLE (structure only; write a completely different case):

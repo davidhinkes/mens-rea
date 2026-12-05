@@ -28,6 +28,11 @@ match Notion.
 - D17 Audience: adults.
 - D18 Difficulty: fair but tough; a lesser charge or lighter sentence for a guilty client is a win.
 - D19 Protagonist: enter a name, pick a backstory; backstories change odds.
+- D20 Law: real California law, simplified (Penal Code, Evidence Code, CALCRIM, key cases).
+  Setting: San Pedro and the Port of Los Angeles, LA County Superior Court, LAPD Harbor
+  Division, the LA County DA ("the People"). Money in dollars.
+- D21 Teaching: every scored argument gets a coach's critique: rubric checks, strengths,
+  weaknesses, one tip and a stronger version, plus what the score did to the roll.
 
 ## Case lifecycle
 

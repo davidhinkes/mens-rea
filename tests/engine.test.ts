@@ -31,7 +31,7 @@ describe("strength", () => {
     expect(caseStrength(vance, pr)).toBe(80);
     findFact(vance, pr, "f_wet_floor");
     expect(caseStrength(vance, pr)).toBe(63); // guard 25->12.5, injury 10->5
-    findFact(vance, pr, "f_took"); // damaging fact: Crown doesn't know it
+    findFact(vance, pr, "f_took"); // damaging fact: the DA doesn't know it
     expect(caseStrength(vance, pr)).toBe(63);
   });
 });
@@ -60,7 +60,7 @@ describe("full case", () => {
     const career = newCareer("Test", "ex_cop");
     takeCase(vance, career);
     const pr = newProgress(vance, career);
-    expect(career.money).toBe(700);
+    expect(career.money).toBe(750);
     const lead = followLead(vance, pr, career, "maintenance");
     expect(lead.found.map((f) => f.id)).toEqual(["f_camera_log"]);
     findFact(vance, pr, "f_no_warning");
