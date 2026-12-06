@@ -84,3 +84,26 @@ describe("L21: a roll that can't succeed says why", () => {
     expect(d.note).toMatch(/too weak/);
   });
 });
+
+describe("L28: the case generator gets a budget it can finish in, and the law ids it needs", () => {
+  it("every case type names real legal-code ids", async () => {
+    const { CASE_TYPES } = await import("../src/harness/director");
+    const ids = new Set(LEGAL_CODE.map((r) => r.id));
+    for (const t of CASE_TYPES) for (const c of t.codes) expect(ids.has(c), `${t.label}: ${c}`).toBe(true);
+  });
+  it("near-miss rule ids resolve; ambiguous or unknown ones don't", async () => {
+    const { resolveRuleId } = await import("../src/engine/rules");
+    expect(resolveRuleId("PC 459")).toBe("PC 459/460");
+    expect(resolveRuleId("PC 532/487")).toBe("PC 532 / 487");
+    expect(resolveRuleId("PC 242")).toBe("PC 240/242");
+    expect(resolveRuleId("EC 767")).toBe("EC 765 / 767");
+    expect(resolveRuleId("PC 459.5")).toBe("PC 459.5");
+    expect(resolveRuleId("PC 187")).toBeUndefined();
+    expect(resolveRuleId("")).toBeUndefined();
+  });
+  it("the generator runs on the largest tier, at low effort", async () => {
+    const { TIER } = await import("../src/harness/models");
+    expect(TIER.generator).toBe("complex");
+    expect(director).toMatch(/tier: TIER\.generator, effort: "low"/);
+  });
+});

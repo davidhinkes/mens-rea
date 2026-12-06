@@ -432,7 +432,7 @@ flowchart TD
 | Witnesses, clients, police | quick | claude-haiku-5-5, thinking off | Short in-character replies with tools |
 | Inner voices, narration, rulings' words, investigator, the People's examinations, leading-question rulings, promise checks | quick | claude-haiku-5-5, thinking off | Fast; outcomes are already decided by the engine |
 | Argument evaluator, motion clerk | default | claude-sonnet-5-5, adaptive thinking | Judgment matters |
-| Case generator | default | claude-sonnet-5-5, adaptive thinking | Long, schema-valid output; runs in the background |
+| Case generator | complex | claude-sonnet-5-5, effort low | A whole case file in about 30 s; at default effort it thought away its budget (L28) |
 
 - **Caps.** `max_tokens` is 1,024 for quick, 8,000 for default and 16,000 for complex. Thinking
   counts toward the cap, so quick calls turn it off. Sonnet 5.5 can't turn thinking off, so
@@ -520,7 +520,7 @@ of 3 or a generic line, and a MockAgent answer (L10).
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | `{claude, store, auth}`: is a key set, are saves on, is an access code required |
-| `POST /api/claude` | Body `{tier, messages, tools?, system?, max_tokens?}`. The server picks the model, caps `max_tokens`, sets thinking for the tier, adds the key, and streams SSE back. Rate limits: 30 calls/minute per IP, plus `DAILY_REQUEST_LIMIT` calls/day in total (default 3,000) |
+| `POST /api/claude` | Body `{tier, messages, tools?, system?, max_tokens?, effort?, thinking?}`. The server picks the model, caps `max_tokens`, sets thinking for the tier (quick: off; `thinking: "off"` on Sonnet: `between_tools`), forwards `effort` (low/medium/high) as `output_config.effort`, adds the key, and streams SSE back. Rate limits: 30 calls/minute per IP, plus `DAILY_REQUEST_LIMIT` calls/day in total (default 3,000) |
 | `GET/PUT /api/store/{player}/{key}` | One JSON file per key under `DATA_DIR/players/<player>/` |
 | everything else | Static `dist/` with SPA fallback |
 

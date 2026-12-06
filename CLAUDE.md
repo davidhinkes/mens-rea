@@ -66,12 +66,14 @@ docs/          design (source of truth) and lessons
 | Role | Tier | API model (self-hosted) |
 | --- | --- | --- |
 | Witnesses, clients, police, inner voices, narration | quick | claude-haiku-5-5 |
-| Argument evaluator, case generator | default | claude-sonnet-5-5 |
+| Argument evaluator, motion clerk | default | claude-sonnet-5-5 |
+| Case generator | complex (16,000 tokens), effort low | claude-sonnet-5-5 |
 
 Keep most calls on `quick` (cheap, ~1 s per tool round). The server turns thinking off on
 quick calls, because Haiku 5.5's thinking counts toward the 1,024-token cap (L7). `default`
 thinks first and can take 5–60 s, so use it only where judgment matters and show progress
-while it runs.
+while it runs. Thinking counts toward every tier's budget: before giving a model a big job,
+replay the real prompt and check `stop_reason` (L28).
 
 ## Conventions
 

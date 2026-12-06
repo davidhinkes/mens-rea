@@ -6,7 +6,7 @@ import {
   prosecutionFileText, recordStatement, tryReveal,
   type CrossPlan, type InvestigationDecision, type MotionClass,
 } from "../engine/game";
-import { attitudeWord, BACKSTORIES, LEGAL_CODE, SKILL_INFO } from "../engine/rules";
+import { attitudeWord, BACKSTORIES, LEGAL_CODE, resolveRuleId, SKILL_INFO } from "../engine/rules";
 import type { Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Line, MotionDef, Score, Skill } from "../engine/types";
 export type { Score } from "../engine/types";
 import { validateCase } from "../engine/validate";
@@ -219,7 +219,7 @@ Reply with only JSON:
  "weaknesses": ["1-3 specific problems, max 20 words each, e.g. a weak link in the reasoning, a claim beyond the notes, the wrong audience"],
  "law_notes": "2-3 sentences of legal commentary: which specific California code sections, CALCRIM instructions or cases actually governed this argument (e.g. Penal Code 211 and People v. Estes, Evidence Code 1103, Miranda/Seibert) and how they applied here. Only cite law from the list above."}`;
   try {
-    const r = await agent.json<Score>(prompt, { tier: TIER.evaluator, effort: "low", mock: { role: "evaluator" } });
+    const r = await agent.json<Score>(prompt, { tier: TIER.evaluator, mock: { role: "evaluator" } });
     const score = Math.max(1, Math.min(5, Math.round(Number(r.score) || 3)));
     const list = (x: unknown) => (Array.isArray(x) ? x.map(String).filter(Boolean).slice(0, 3) : []);
     const outside = Array.isArray(r.claims_outside_record) ? r.claims_outside_record.filter((c) => c && c.claim).slice(0, 3).map((c) => ({ claim: String(c.claim), contradicts: !!c.contradicts })) : [];
@@ -344,10 +344,21 @@ Give ONE observation or nudge to the lawyer, in second person, max 25 words, sha
 
 // ---------- case generation ----------
 
-const CASE_TYPES = ["DUI after a longshore shift (VC 23152)", "boating under the influence in the harbor (HN 655)", "bar fight on Pacific Avenue (PC 245(a)(4) or battery)", "workers' comp or insurance fraud (PC 550)", "commercial burglary of a port warehouse (PC 459)", "shoplifting that the store calls burglary (PC 459.5 vs 459)", "scuffle on a union picket line (assault/battery)", "theft by false pretenses from an elderly neighbor (PC 532/487)"];
+/** Case types the generator picks from. Codes are exact LEGAL_CODE ids (L28: a near-miss id cost a whole retry). */
+export const CASE_TYPES: { label: string; codes: string[] }[] = [
+  { label: "DUI after a longshore shift", codes: ["VC 23152"] },
+  { label: "boating under the influence in the harbor", codes: ["HN 655"] },
+  { label: "bar fight on Pacific Avenue", codes: ["PC 245(a)(4)", "PC 240/242"] },
+  { label: "workers' comp or insurance fraud", codes: ["PC 550"] },
+  { label: "commercial burglary of a port warehouse", codes: ["PC 459/460"] },
+  { label: "shoplifting that the store calls burglary", codes: ["PC 459/460", "PC 459.5"] },
+  { label: "scuffle on a union picket line", codes: ["PC 240/242", "PC 245(a)(4)"] },
+  { label: "theft by false pretenses from an elderly neighbor", codes: ["PC 532 / 487"] },
+];
 
 export async function generateCase(agent: Agent, career: Career, example: CaseFile, onProgress?: (t: string) => void): Promise<CaseFile> {
-  const type = CASE_TYPES[Math.floor(Math.random() * CASE_TYPES.length)];
+  const pick = CASE_TYPES[Math.floor(Math.random() * CASE_TYPES.length)];
+  const type = `${pick.label} (charge codes, exactly as written: ${pick.codes.map((c) => `"${c}"`).join(" or ")})`;
   const diff = career.reputation >= 4 ? 3 : career.reputation >= 1 ? 2 : 1;
   const paying = Math.random() < 0.7;
   const base = `You write cases for Mens Rea, a legal-procedural CRPG set in San Pedro and the Port of Los Angeles under real California law. ${WORLD}
@@ -378,8 +389,12 @@ Reply with only the JSON object.`;
   for (let attempt = 0; attempt < 2; attempt++) {
     onProgress?.(attempt === 0 ? "Drafting a new case file..." : "Fixing problems in the file...");
     const prompt = attempt === 0 ? base : `${base}\n\nYour previous attempt had these problems; fix them all:\n- ${lastErrs.join("\n- ")}`;
+    // Low effort: at default effort Sonnet thought away its whole token budget and wrote nothing (L28).
     const cf = await agent.json<CaseFile>(prompt, { tier: TIER.generator, effort: "low", mock: { role: "generator" } });
     if (cf && typeof cf === "object") {
+      // Near-miss rule ids ("PC 459" for "PC 459/460") are fixed here rather than costing a retry.
+      for (const ch of [cf.charge, cf.lesserCharge]) if (ch?.code) ch.code = resolveRuleId(ch.code) ?? ch.code;
+      for (const m of Array.isArray(cf.motions) ? cf.motions : []) if (m?.rule) m.rule = resolveRuleId(m.rule) ?? m.rule;
       cf.id = `${String(cf.id || "case").replace(/[^a-z0-9-]/gi, "").toLowerCase().slice(0, 24)}-${Date.now().toString(36)}`;
       if (Array.isArray(cf.pleaTiers)) cf.pleaTiers.sort((a, b) => b.minStrength - a.minStrength);
     }
@@ -458,7 +473,7 @@ Tasks:
 5. bar_reason: one sentence on why the bar is where it is, naming the governing standard (e.g. "A PC 995 dismissal needs no rational basis for the charge at all; the guard's account still supplies one.").
 Reply with only JSON: {"matchedId": string|null, "title": string, "rule": string, "bar": 1-5, "bar_reason": string}`;
   try {
-    const r = await agent.json<{ matchedId?: string | null; title?: string; rule?: string; bar?: number; bar_reason?: string }>(prompt, { tier: TIER.evaluator, effort: "low", mock: { role: "motion", factIds: open.map((m) => m.id) } });
+    const r = await agent.json<{ matchedId?: string | null; title?: string; rule?: string; bar?: number; bar_reason?: string }>(prompt, { tier: TIER.evaluator, mock: { role: "motion", factIds: open.map((m) => m.id) } });
     const matchedId = r.matchedId && open.some((m) => m.id === r.matchedId) ? r.matchedId : null;
     return { matchedId, title: String(r.title || "Defense motion").slice(0, 120), rule: String(r.rule || "CALCRIM 220"), bar: Number(r.bar) || 3, barReason: String(r.bar_reason ?? "") };
   } catch {

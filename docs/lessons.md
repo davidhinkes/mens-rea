@@ -38,6 +38,7 @@ the rule a reviewer would need to catch it next time.
 | L25 | Verdict epilogue could be written twice | rule |
 | L26 | One tap replaced a saved career | rule |
 | L27 | Toasts covered the reply box in conversations | CSS + playthrough |
+| L28 | The case generator thought away its budget and never wrote a case | tests (server and client) |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -324,3 +325,35 @@ whose career will be replaced.
 Toasts were moved to the bottom (L5), but a full-screen conversation keeps its reply box at
 the bottom, so a "New finding" toast sat on top of it. While a conversation is open, toasts
 now show under its header. Seen in `scripts/playthrough.py` screenshot `06c-again.png`.
+
+## L28. The case generator thought away its budget and never wrote a case (Dec 2026)
+
+**What happened.** "Drafting a new case file..." sat for two minutes and nothing came back.
+
+**Causes.**
+- Sonnet 5.5 thinks by default, and thinking counts toward `max_tokens`. On the case prompt
+  it spent all 8,000 tokens of the default tier thinking (`stop_reason: max_tokens`, no text).
+  The generator retried once, about 70 seconds per attempt, then failed. Same failure as L7,
+  on the other tier.
+- The generator asked for low effort, but the server never forwarded `effort`, so the request
+  did nothing.
+- The prompt's case types wrote "PC 459" and "PC 532/487" where the legal code says
+  "PC 459/460" and "PC 532 / 487", so even a finished case could fail validation and cost a
+  retry.
+
+**Guard.**
+- The server forwards `effort` (low/medium/high) as `output_config.effort`. A call can ask for
+  `thinking: "off"` (Sonnet: `between_tools`).
+- The generator runs on the complex tier (16,000 tokens) at low effort: about 31 seconds to a
+  valid case in live runs.
+- Case types carry exact ids. `resolveRuleId` repairs near misses before validation.
+- The office shows the step and a running clock while a case is written.
+
+Tests: `server/main_test.go` `TestEffortAndThinkingOff`; `tests/guards.test.ts` "L28".
+
+Rule: before giving a model a big job, replay the real prompt against the API and check
+`stop_reason` and `output_tokens` (L8).
+
+**Also.** A shell command piped `go test` into `tail`, which hid a failing test, and the
+commit went out. Railway's build runs the tests and refused it. Rule: run test commands with
+`set -o pipefail`, or don't pipe them.

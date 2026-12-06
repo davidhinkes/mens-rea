@@ -127,7 +127,7 @@ export class ApiAgent implements Agent {
     const join = (a: string, b: string) => (a && b ? `${a}\n\n${b}` : a || b);
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const prev = all;
-      const { blocks, stop } = await this.call({ tier: o.tier, messages, tools }, (t) => o.onText?.(join(prev, t)), o.signal);
+      const { blocks, stop } = await this.call({ tier: o.tier, messages, tools, effort: o.tier === "quick" ? undefined : o.effort }, (t) => o.onText?.(join(prev, t)), o.signal);
       all = join(all, blocks.filter((b): b is TextBlock => b.type === "text").map((b) => b.text).join("").trim());
       const uses = blocks.filter((b): b is ToolUse => b.type === "tool_use");
       if (stop !== "tool_use" || !uses.length || !o.tools) break;

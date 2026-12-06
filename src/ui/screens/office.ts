@@ -64,10 +64,15 @@ export function beginCase(b: CaseFile) {
 
 export async function checkMail() {
   if (!career || genStatus) return;
-  setGenStatus("Opening the mail...");
-  rerender();
+  // Writing a case takes about half a minute: show the step and a running clock so it never
+  // looks stuck (L28).
+  const t0 = Date.now();
+  let step = "Opening the mail";
+  const tick = () => { setGenStatus(`${step} · ${Math.round((Date.now() - t0) / 1000)}s`); if (screen === "office") rerender(); };
+  tick();
+  const clock = setInterval(tick, 1000);
   try {
-    const nc = await generateCase(agent, career, vance, (t) => { setGenStatus(t); if (screen === "office") rerender(); });
+    const nc = await generateCase(agent, career, vance, (t) => { step = t.replace(/\.+$/, ""); tick(); });
     cases[nc.id] = nc;
     await store.set(`case-${nc.id}`, nc);
     career.board.push(nc.id);
@@ -75,6 +80,8 @@ export async function checkMail() {
     toast(`New client: ${client(nc).name}`);
   } catch (e) {
     toast(e instanceof AgentError ? agentErrorText(e) : "The case that came in was a mess. Try again.", 4000);
+  } finally {
+    clearInterval(clock);
   }
   setGenStatus("");
   if (screen === "office") rerender();

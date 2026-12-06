@@ -10,7 +10,7 @@ export const TIER: Record<"character" | "voice" | "narration" | "evaluator" | "g
   voice: "quick",
   narration: "quick",
   evaluator: "default",
-  generator: "default",
+  generator: "complex", // a whole case file: the 16,000-token budget (L28)
 };
 
 export const API_MODEL: Record<Tier, string> = {

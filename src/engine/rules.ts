@@ -44,6 +44,25 @@ export const LEGAL_CODE: Rule[] = [
 
 export const ruleById = (id: string) => LEGAL_CODE.find((r) => r.id === id);
 
+/**
+ * The legal-code id a model meant. Exact ids pass through; a near miss ("PC 459" for
+ * "PC 459/460", "PC 532/487" for "PC 532 / 487") resolves only when exactly one id fits.
+ */
+export function resolveRuleId(code: string): string | undefined {
+  if (ruleById(code)) return code;
+  const norm = (x: string) => x.replace(/\s+/g, "").toLowerCase();
+  const c = norm(code);
+  if (!c) return undefined;
+  const fits = LEGAL_CODE.filter((r) => {
+    const id = norm(r.id);
+    if (id === c) return true;
+    // "PC 459" fits "PC 459/460": the code is the id's first part, or one of its slash-separated parts
+    const [law, ...nums] = r.id.split(" ");
+    return nums.join("").split("/").some((n) => norm(`${law}${n}`) === c);
+  });
+  return fits.length === 1 ? fits[0].id : undefined;
+}
+
 /** How a character feels about the lawyer, from -3 to +3. */
 export const ATTITUDES = ["hostile", "cold", "wary", "neutral", "open", "warm", "trusting"] as const;
 export const attitudeWord = (a: number): string => ATTITUDES[Math.max(-3, Math.min(3, Math.round(a))) + 3];
