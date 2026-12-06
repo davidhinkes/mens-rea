@@ -2,9 +2,10 @@
 // LocalStore falls back to localStorage. Documents: "career", "case-<id>" (locked case file),
 // "progress-<id>" (play state, transcripts, legal documents).
 import { getCapability } from "../harness/agent";
+import { apiHeaders, type Health } from "../harness/api";
 
 export interface Store {
-  readonly kind: "db" | "local" | "memory";
+  readonly kind: "db" | "server" | "local" | "memory";
   get<T>(key: string): Promise<T | null>;
   set(key: string, value: unknown): Promise<void>;
   remove(key: string): Promise<void>;
@@ -54,7 +55,45 @@ class LocalStore implements Store {
   async remove(key: string) { try { this.ls?.removeItem(`mens-rea:${key}`); } catch { /* ignore */ } this.mem.delete(key); }
 }
 
-export async function openStore(): Promise<Store> {
+/** Saves on our own server, in a folder per player. The player id doubles as a sync code. */
+export class ServerStore implements Store {
+  readonly kind = "server" as const;
+  private queue = new Map<string, Promise<void>>();
+  constructor(public player: string) {}
+  private url(key: string) { return `api/store/${encodeURIComponent(this.player)}/${encodeURIComponent(key)}`; }
+  async get<T>(key: string) {
+    const r = await fetch(this.url(key), { headers: apiHeaders() });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`load failed: ${r.status}`);
+    return (await r.json()) as T;
+  }
+  set(key: string, value: unknown) {
+    const prev = this.queue.get(key) ?? Promise.resolve();
+    const next = prev.catch(() => {}).then(async () => {
+      const r = await fetch(this.url(key), { method: "PUT", headers: { "Content-Type": "application/json", ...apiHeaders() }, body: JSON.stringify(value) });
+      if (!r.ok) throw new Error(`save failed: ${r.status}`);
+    });
+    this.queue.set(key, next);
+    return next;
+  }
+  async remove(key: string) { await this.set(key, null); }
+}
+
+export function playerId(): string {
+  try {
+    let id = localStorage.getItem("mens-rea:player");
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem("mens-rea:player", id); }
+    return id;
+  } catch { return crypto.randomUUID(); }
+}
+
+export function setPlayerId(id: string) {
+  try { localStorage.setItem("mens-rea:player", id.trim()); } catch { /* ignore */ }
+}
+
+export const validPlayerId = (id: string) => /^[A-Za-z0-9-]{8,64}$/.test(id.trim());
+
+export async function openStore(health: Health | null): Promise<Store> {
   const [db, user] = await Promise.all([getCapability<DB>("db"), getCapability<User>("user")]);
   if (db && user) {
     try {
@@ -62,5 +101,6 @@ export async function openStore(): Promise<Store> {
       if (uid) return new DbStore(db, uid);
     } catch { /* fall through */ }
   }
+  if (health?.store) return new ServerStore(playerId());
   return new LocalStore();
 }

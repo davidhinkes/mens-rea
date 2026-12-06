@@ -19,18 +19,24 @@ a case's hidden truth, only the facts the engine lets that character know.
 ## Stack
 
 - TypeScript, Vite, plain DOM (no framework). Phone-first layout.
-- Published as a Claude artifact. AI calls use the artifact `sample` capability
-  (the player's own Claude account pays). Saves use the artifact `db` capability
-  (private per-player subtree `data/users/<id>/`), with a localStorage fallback.
-- If `sample` is unavailable (local dev, headless tests) the game runs on `MockAgent`
-  with placeholder dialogue so every screen can still be exercised.
+- Two hosts, chosen at boot (`getAgent`, `openStore`):
+  - **Self-hosted** (`server/`, Go stdlib only, Docker): serves `dist/`, proxies
+    `/api/claude` to the Claude API with the server's key (tier -> model, max_tokens caps,
+    optional `ACCESS_CODE`, per-IP and daily limits), and stores saves as JSON files under
+    `DATA_DIR/players/<player id>/`. Client: `ApiAgent` (streams SSE, runs tool rounds in
+    the browser) and `ServerStore` (player id doubles as a sync code).
+  - **Claude artifact**: AI via the `sample` capability (player's account), saves via the
+    `db` capability, localStorage fallback.
+- With neither, the game runs on `MockAgent` with placeholder dialogue so every screen can
+  still be exercised.
 
 ## Layout
 
 ```
 src/engine/    pure game logic: types, legal code, dice, case strength, phases, validator
 src/harness/   Agent interface, SampleAgent (in-app Claude), MockAgent, prompts, conversation loop
-src/store/     Store interface: DbStore (artifact db) and LocalStore
+src/store/     Store interface: DbStore (artifact db), ServerStore (Go server), LocalStore
+server/        Go server: static files, Claude API proxy, save files (stdlib only)
 src/ui/        screens, dialogue, dice overlay, portraits, rain, styles
 content/       handwritten cases and the legal code (JSON)
 tests/         vitest unit tests for the engine
@@ -41,11 +47,13 @@ docs/          design snapshot
 
 - `npm run dev` — local dev server (MockAgent)
 - `npm test` — engine unit tests
-- `npm run build` — typecheck + build to `dist/` (publish `dist/` as the artifact)
+- `npm run build` — typecheck + build to `dist/` (served by the Go server, or published as the artifact)
+- `cd server && go test ./...` — server tests
+- `docker compose up -d --build` — self-hosted, needs `.env` (see `.env.example`)
 
 ## Models (see `src/harness/models.ts`)
 
-| Role | In-app tier | API model (later) |
+| Role | Tier | API model (self-hosted) |
 | --- | --- | --- |
 | Witnesses, clients, police, inner voices, narration | quick | claude-haiku-5-5 |
 | Argument evaluator, case generator | default | claude-sonnet-5-5 |

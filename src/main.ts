@@ -11,7 +11,8 @@ import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type Case
 import { validateCase } from "./engine/validate";
 import { AgentError, getAgent, type Agent } from "./harness/agent";
 import { characterTurn, classifyMotion, cleanReply, evaluate, generateCase, innerVoice, investigate, narrateRuling, speak, type ArgumentKind, type Score } from "./harness/director";
-import { openStore, type Store } from "./store/store";
+import { openStore, ServerStore, setPlayerId, validPlayerId, type Store } from "./store/store";
+import { ApiAgent, accessCode, apiHeaders, serverHealth, setAccessCode, type Health } from "./harness/api";
 import { diceLine, h, portrait, richText, showDice, startRain, toast } from "./ui/kit";
 
 const vance = vanceJson as unknown as CaseFile;
@@ -23,6 +24,7 @@ const cases: Record<string, CaseFile> = { [vance.id]: vance };
 let pr: CaseProgress | null = null;
 let screen: "title" | "create" | "office" | "case" = "title";
 let genStatus = "";
+let health: Health | null = null;
 
 // ---------- persistence ----------
 
@@ -54,16 +56,52 @@ function agentErrorText(e: unknown) {
 // ---------- title ----------
 
 function titleScreen() {
+  const where = agent instanceof ApiAgent ? "this server's Claude API key" : "your Claude account";
+  const saves = store.kind === "db" ? "synced to your Claude account" : store.kind === "server" ? "kept on this server" : "this browser only";
   const status = agent.mode === "claude"
-    ? h("div", { class: "status" }, "Characters are played by ", h("b", null, "Claude"), " on your account. Saves: ", h("b", null, store.kind === "db" ? "synced" : "this browser"), ".")
-    : h("div", { class: "status" }, "Claude isn't available here, so characters are placeholders. Open this page in Claude to play for real.");
+    ? h("div", { class: "status" }, "Characters are played by ", h("b", null, "Claude"), ` using ${where}. Saves: `, h("b", null, saves), ".")
+    : h("div", { class: "status" }, "Claude isn't available here, so characters are placeholders. Open this page in Claude, or run the server with an API key, to play for real.");
   return h("div", { class: "title-screen" },
     h("div", { class: "logo" }, "Mens Rea", h("small", null, "A Los Angeles legal drama")),
     h("p", { class: "intro" }, "Fog off the harbor, a stack of files on the desk, and a county that has already decided your clients are guilty. Find out what they meant to do."),
     h("div", { class: "stack", style: { maxWidth: "320px", margin: "0 auto", width: "100%" } },
       career ? h("button", { onclick: () => { screen = career!.activeCaseId && pr ? "case" : "office"; rerender(); } }, `Continue as ${career.name}`) : null,
       h("button", { class: career ? "ghost" : "", onclick: () => { screen = "create"; rerender(); } }, career ? "Start a new career" : "Begin")),
-    status);
+    status,
+    store instanceof ServerStore ? syncPanel(store) : null);
+}
+
+/** Self-hosted saves are keyed by a player id; showing it lets you continue on another device. */
+function syncPanel(st: ServerStore) {
+  const input = h("input", { type: "text", placeholder: "Paste a sync code", autocomplete: "off", "aria-label": "Sync code" }) as HTMLInputElement;
+  return h("details", { class: "frame small", style: { maxWidth: "420px", margin: "0 auto", textAlign: "left" } },
+    h("summary", { class: "sc", style: { cursor: "pointer", color: "var(--brass)" } }, "Play on another device"),
+    h("p", { class: "muted", style: { marginTop: "10px" } }, "Your sync code. Enter it on another device to pick up the same career. Keep it private: anyone with it can play your save."),
+    h("div", { class: "row" }, h("code", { style: { wordBreak: "break-all", flex: "1" } }, st.player),
+      h("button", { class: "ghost small", onclick: async () => { try { await navigator.clipboard.writeText(st.player); toast("Copied."); } catch { toast("Couldn't copy; select it instead."); } } }, "Copy")),
+    h("div", { class: "row", style: { marginTop: "10px" } }, input,
+      h("button", { class: "small", onclick: async () => {
+        if (!validPlayerId(input.value)) { toast("That isn't a sync code."); return; }
+        setPlayerId(input.value); st.player = input.value.trim();
+        await loadSave(); rerender(); toast(career ? `Welcome back, ${career.name}.` : "No career on that code yet.");
+      } }, "Use it")));
+}
+
+function accessScreen(retry: () => void) {
+  const input = h("input", { type: "password", placeholder: "Access code", autocomplete: "current-password", "aria-label": "Access code" }) as HTMLInputElement;
+  const go = async () => {
+    setAccessCode(input.value);
+    if (await accessOk()) retry(); else { toast("That code didn't work."); input.select(); }
+  };
+  input.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter") go(); });
+  return h("div", { class: "title-screen" },
+    h("div", { class: "logo" }, "Mens Rea", h("small", null, "A Los Angeles legal drama")),
+    h("p", { class: "intro" }, "This server is private. Enter the access code to play."),
+    h("div", { class: "stack", style: { maxWidth: "320px", margin: "0 auto", width: "100%" } }, input, h("button", { onclick: go }, "Enter")));
+}
+
+async function accessOk() {
+  try { const r = await fetch("api/store/access-check-0000/probe", { headers: apiHeaders() }); return r.status !== 401; } catch { return false; }
 }
 
 // ---------- character creation ----------
@@ -748,9 +786,8 @@ function pickEvidence(onPick: (item: { id: string; title: string; text: string }
 
 // ---------- boot ----------
 
-async function boot() {
-  startRain(document.getElementById("rain") as HTMLCanvasElement);
-  [agent, store] = await Promise.all([getAgent(), openStore()]);
+async function loadSave() {
+  career = null; pr = null;
   try {
     career = await store.get<Career>("career");
     if (career) {
@@ -764,6 +801,17 @@ async function boot() {
       if (career.activeCaseId && !pr) career.activeCaseId = undefined;
     }
   } catch { career = null; }
+}
+
+async function boot() {
+  startRain(document.getElementById("rain") as HTMLCanvasElement);
+  health = await serverHealth();
+  if (health?.auth && !(accessCode() && (await accessOk()))) {
+    show(accessScreen(() => boot()));
+    return;
+  }
+  [agent, store] = await Promise.all([getAgent(health), openStore(health)]);
+  await loadSave();
   rerender();
 }
 

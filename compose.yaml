@@ -1,0 +1,13 @@
+services:
+  mens-rea:
+    build: .
+    image: mens-rea
+    ports:
+      - "8080:8080"
+    env_file: .env
+    volumes:
+      - mens-rea-data:/data
+    restart: unless-stopped
+
+volumes:
+  mens-rea-data:

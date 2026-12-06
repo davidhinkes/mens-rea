@@ -2,6 +2,8 @@
 // SampleAgent uses the artifact's in-app "sample" capability (the player's Claude account).
 // MockAgent stands in when Claude isn't available (local dev, headless tests).
 
+import { ApiAgent, type Health } from "./api";
+
 export type Tier = "quick" | "default" | "complex";
 export interface Msg { role: "user" | "assistant"; content: string; }
 
@@ -124,9 +126,13 @@ export async function getCapability<T>(name: string): Promise<T | null> {
   } catch { return null; }
 }
 
-export async function getAgent(): Promise<Agent> {
+/**
+ * Pick the backend: the in-app Claude capability when running as a Claude artifact, our own
+ * server's Claude API proxy when self-hosted, and the offline stand-in otherwise.
+ */
+export async function getAgent(health: Health | null): Promise<Agent> {
   const sample = await getCapability<SampleFn>("sample");
-  if (!sample) return new MockAgent();
+  if (!sample) return health?.claude ? new ApiAgent() : new MockAgent();
   let toolsOk = false;
   try { toolsOk = !!(await sample.limits())?.tools; } catch { /* no tools */ }
   return new SampleAgent(sample, toolsOk);
