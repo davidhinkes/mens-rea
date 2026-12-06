@@ -182,3 +182,39 @@ func TestConcurrentSavesStayValid(t *testing.T) {
 		t.Fatalf("save is not valid JSON after concurrent writes (%d bytes)", len(b))
 	}
 }
+
+// L28: the case generator thought away Sonnet's whole token budget. Calls can ask for lower
+// effort and for no up-front thinking; the server forwards both in the API's own terms.
+func TestEffortAndThinkingOff(t *testing.T) {
+	var got map[string]any
+	srv := testServer(t, func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&got)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"type\":\"message_stop\"}\n\n")
+	}, "")
+	post := func(body string) {
+		resp, err := http.Post(srv.URL+"/api/claude", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	post(`{"tier":"complex","effort":"low","thinking":"off","messages":[{"role":"user","content":"hi"}]}`)
+	if oc, _ := got["output_config"].(map[string]any); oc["effort"] != "low" {
+		t.Fatalf("effort not forwarded: %v", got["output_config"])
+	}
+	if th, _ := got["thinking"].(map[string]any); th["type"] != "between_tools" {
+		t.Fatalf("thinking off on Sonnet should be between_tools, got %v", got["thinking"])
+	}
+	if got["max_tokens"].(float64) != 16000 {
+		t.Fatalf("complex tier cap: %v", got["max_tokens"])
+	}
+	post(`{"tier":"default","effort":"extreme","messages":[{"role":"user","content":"hi"}]}`)
+	if _, has := got["output_config"]; has {
+		t.Fatalf("unknown effort values must be dropped, got %v", got["output_config"])
+	}
+	post(`{"tier":"quick","thinking":"off","messages":[{"role":"user","content":"hi"}]}`)
+	if th, _ := got["thinking"].(map[string]any); th["type"] != "disabled" {
+		t.Fatalf("quick tier always disables thinking, got %v", got["thinking"])
+	}
+}

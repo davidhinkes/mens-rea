@@ -162,6 +162,8 @@ type claudeRequest struct {
 	Messages  []json.RawMessage `json:"messages"`
 	Tools     []json.RawMessage `json:"tools,omitempty"`
 	MaxTokens int               `json:"max_tokens,omitempty"`
+	Effort    string            `json:"effort,omitempty"`   // low | medium | high
+	Thinking  string            `json:"thinking,omitempty"` // "off": answer without thinking first
 }
 
 func (s *server) claude(w http.ResponseWriter, r *http.Request) {
@@ -194,11 +196,17 @@ func (s *server) claude(w http.ResponseWriter, r *http.Request) {
 	if len(req.Tools) > 0 {
 		body["tools"] = req.Tools
 	}
-	// Haiku 5.5 thinks by default, and thinking counts toward max_tokens: on the quick tier's
-	// short cap it can use the whole budget and leave no reply. Quick calls answer directly.
-	// (Sonnet 5.5 rejects "disabled"; its larger cap leaves room to think.)
-	if req.Tier == "quick" {
+	// Thinking counts toward max_tokens (L7, L28). Haiku 5.5 on the quick tier's short cap could
+	// think away its whole budget, so quick calls never think. Sonnet 5.5 can't use "disabled";
+	// "between_tools" makes it answer without thinking first, when a call asks for that.
+	switch {
+	case req.Tier == "quick":
 		body["thinking"] = map[string]string{"type": "disabled"}
+	case req.Thinking == "off":
+		body["thinking"] = map[string]string{"type": "between_tools"}
+	}
+	if req.Effort == "low" || req.Effort == "medium" || req.Effort == "high" {
+		body["output_config"] = map[string]string{"effort": req.Effort}
 	}
 	buf, _ := json.Marshal(body)
 	start := time.Now()
