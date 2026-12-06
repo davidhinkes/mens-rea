@@ -190,6 +190,7 @@ func (s *server) claude(w http.ResponseWriter, r *http.Request) {
 		body["tools"] = req.Tools
 	}
 	buf, _ := json.Marshal(body)
+	start := time.Now()
 	up, _ := http.NewRequestWithContext(r.Context(), "POST", s.cfg.baseURL+"/v1/messages", strings.NewReader(string(buf)))
 	up.Header.Set("content-type", "application/json")
 	up.Header.Set("x-api-key", s.cfg.apiKey)
@@ -211,9 +212,18 @@ func (s *server) claude(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Model", model)
 	fl, _ := w.(http.Flusher)
 	chunk := make([]byte, 4096)
+	var first time.Duration
+	total := 0
+	defer func() {
+		log.Printf("claude %s: %s first byte %v, done %v, %d bytes", req.Tier, model, first.Round(time.Millisecond), time.Since(start).Round(time.Millisecond), total)
+	}()
 	for {
 		n, err := resp.Body.Read(chunk)
 		if n > 0 {
+			if total == 0 {
+				first = time.Since(start)
+			}
+			total += n
 			w.Write(chunk[:n])
 			if fl != nil {
 				fl.Flush()

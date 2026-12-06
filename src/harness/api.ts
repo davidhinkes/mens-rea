@@ -41,6 +41,7 @@ export function toApiMessages(input: string | Msg[]): ApiMsg[] {
   const turns: Msg[] = typeof input === "string" ? [{ role: "user", content: input }] : input;
   const out: ApiMsg[] = [];
   for (const t of turns) {
+    if (!t.content.trim()) continue; // the API rejects empty text
     const last = out[out.length - 1];
     if (last && last.role === t.role && typeof last.content === "string") last.content += `\n\n${t.content}`;
     else out.push({ role: t.role, content: t.content });
@@ -57,6 +58,11 @@ export function parseJsonLoose<T>(text: string): T {
   if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
   for (const t of tries) { try { return JSON.parse(t) as T; } catch { /* next */ } }
   throw new AgentError("invalid_json", "The reply held no JSON.", text);
+}
+
+/** An assistant turn to send back after tool use: the API rejects empty or blank text blocks. */
+export function assistantContent(blocks: Block[]): Block[] {
+  return blocks.filter((b) => b.type !== "text" || b.text.trim() !== "");
 }
 
 /** Parse Anthropic's server-sent events into content blocks and a stop reason. */
@@ -122,7 +128,7 @@ export class ApiAgent implements Agent {
       all = join(all, blocks.filter((b): b is TextBlock => b.type === "text").map((b) => b.text).join("").trim());
       const uses = blocks.filter((b): b is ToolUse => b.type === "tool_use");
       if (stop !== "tool_use" || !uses.length || !o.tools) break;
-      messages.push({ role: "assistant", content: blocks });
+      messages.push({ role: "assistant", content: assistantContent(blocks) });
       const results: ToolResult[] = [];
       for (const u of uses) {
         const tool = o.tools.find((t) => t.name === u.name);

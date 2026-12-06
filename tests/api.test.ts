@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseJsonLoose, readStream, toApiMessages } from "../src/harness/api";
+import { assistantContent, parseJsonLoose, readStream, toApiMessages } from "../src/harness/api";
 
 const sse = (events: object[]) => new ReadableStream<Uint8Array>({
   start(c) {
@@ -41,5 +41,24 @@ describe("Claude API client", () => {
     expect(parseJsonLoose<{ a: number }>('Sure! ```json\n{"a": 1}\n```')).toEqual({ a: 1 });
     expect(parseJsonLoose<number[]>("Here: [1,2] done")).toEqual([1, 2]);
     expect(() => parseJsonLoose("no json here")).toThrow();
+  });
+});
+
+describe("empty text", () => {
+  it("drops blank text blocks from an assistant tool turn", () => {
+    const out = assistantContent([
+      { type: "text", text: "" },
+      { type: "text", text: "  \n" },
+      { type: "tool_use", id: "t1", name: "reveal_fact", input: {} },
+    ]);
+    expect(out).toEqual([{ type: "tool_use", id: "t1", name: "reveal_fact", input: {} }]);
+  });
+  it("skips empty turns when building messages", () => {
+    const out = toApiMessages([
+      { role: "user", content: "Hello" },
+      { role: "assistant", content: "" },
+      { role: "user", content: "Anyone there?" },
+    ]);
+    expect(out).toEqual([{ role: "user", content: "Hello\n\nAnyone there?" }]);
   });
 });
