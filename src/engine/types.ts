@@ -183,6 +183,7 @@ export interface CaseProgress {
   crossDone: string[];
   contacts?: string[];                        // hidden characters the player has found
   statements?: Statement[];                   // testimony recorded during interviews
+  credibility?: number;                       // 0 = clean; each bluff the prosecution catches costs 1
   investigations?: Investigation[];
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
 }

@@ -1,7 +1,7 @@
 import "./ui/style.css";
 import vanceJson from "../content/cases/vance.json";
 import {
-  acceptPlea, addDoc, addLine, applyInvestigation, boardItems, caseStrength, clientFollows, closeCase, counterPlea,
+  acceptPlea, addDoc, addLine, applyInvestigation, boardItems, caseStrength, challengeClaims, type ClaimCheck, clientFollows, closeCase, counterPlea,
   evidenceWeight, fileMotion, knownCharacters, motionDC, motionForClass, newCareer, newProgress,
   pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
@@ -190,7 +190,8 @@ function caseHeader() {
     h("div", { class: "chips" },
       p.phase === "discovery" ? h("span", null, "Time ", h("b", null, `${p.blocksLeft} block${p.blocksLeft === 1 ? "" : "s"}`)) : null,
       h("span", null, "Money ", h("b", null, dollars(career!.money))),
-      h("span", null, `${client(c).name.split(" ")[0]} `, h("b", null, attitudeWord(p.attitudes[c.clientId] ?? 0).toLowerCase()))));
+      h("span", null, `${client(c).name.split(" ")[0]} `, h("b", null, attitudeWord(p.attitudes[c.clientId] ?? 0).toLowerCase())),
+      (p.credibility ?? 0) < 0 ? h("span", null, "Credibility ", h("b", { style: { color: "var(--blood-hi)" } }, ["shaky", "damaged", "shot"][Math.min(2, -(p.credibility ?? 0) - 1)])) : null));
 }
 
 function caseScreen() {
@@ -292,12 +293,13 @@ function motionsView() {
             classifyMotion(agent, c, p, text),
             evaluate(agent, c, p, "motion", "A defense pretrial motion of the lawyer's own design. Judge whether it asks for a real remedy, gives a sound legal reason (plain words are fine), and is backed by the case notes.", text),
           ]);
+          const sc2 = await checkBluffs(sc, "motion");
           const m = motionForClass(c, p, mc);
           const dc = motionDC(c, p, career!, m);
           out.replaceChildren(
             h("div", { class: "frame" }, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name), h("div", { class: "meta" }, `${m.rule} · difficulty ${dc}${m.effects.length ? "" : " · no real remedy on these facts"}`)),
-            scorePanel(sc, "motion"));
-          const dice = fileMotion(c, p, career!, m, sc.score);
+            scorePanel(sc2, "motion"));
+          const dice = fileMotion(c, p, career!, m, sc2.score);
           save();
           await showDice(dice, sc.note);
           const wait = h("p", { class: "thinking" }, "The prosecutor responds");
@@ -305,7 +307,7 @@ function motionsView() {
           const nar = await narrateRuling(agent, c, m, text, dice.success);
           wait.remove();
           const effect = dice.success ? effectText(m) : "No change.";
-          addDoc(p, "motion", m.name, `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
+          addDoc(p, "motion", m.name, `${text}\n\n— Coach's notes —\n${critiqueText(sc2)}`);
           addDoc(p, "ruling", `Ruling: ${m.name}`, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`);
           save();
           out.prepend(h("p", { class: "muted small" }, `Ruling entered: ${dice.success ? "granted" : "denied"}. ${effect}`));
@@ -340,6 +342,24 @@ function composer(placeholder: string, submitLabel: string, run: (text: string, 
 const SCORE_WORDS = ["", "Nonsense", "Weak", "Adequate", "Strong", "Excellent"];
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}`;
 
+type Checked = Score & { challenges?: ClaimCheck[]; original?: number };
+
+/** Let the prosecution try to call out claims that aren't in the record. */
+async function checkBluffs(sc: Score, kind: ArgumentKind): Promise<Checked> {
+  const c = cf(), p = pr!;
+  if (!sc.claims_outside_record?.length || kind === "advice") return sc;
+  const r = challengeClaims(c, p, career!, sc.claims_outside_record, sc.score);
+  const callOut = kind === "opening" || kind === "closing" || kind === "cross"
+    ? `"Objection, Your Honor. Facts not in evidence." Sustained.`
+    : kind === "counter" ? `"Nice try. Show me where that's in the file."` : `"The People object: nothing in the record supports that."`;
+  for (const x of r.results) {
+    if (x.dice) await showDice(x.dice, x.caught ? `${c.prosecutor.name}: ${callOut} Your claim: “${x.claim}”` : `The prosecution lets it pass: “${x.claim}”`);
+    else toast(`${c.prosecutor.name}: ${callOut} That contradicts the record: “${x.claim}”`, 5000);
+  }
+  save();
+  return { ...sc, score: r.score, challenges: r.results, original: sc.score };
+}
+
 function scoreEffect(sc: Score, kind: ArgumentKind) {
   const mod = SCORE_MOD[sc.score] ?? 0, shift = (sc.score - 3) * 3;
   if ((kind === "motion" || kind === "counter") && sc.score < MIN_WINNING_SCORE) return "Too weak to win, whatever the die says.";
@@ -351,14 +371,15 @@ function scoreEffect(sc: Score, kind: ArgumentKind) {
   return "";
 }
 
-function critiqueText(sc: Score) {
+function critiqueText(sc: Checked) {
   return [`Score ${sc.score}/5 (${SCORE_WORDS[sc.score]}). ${sc.note}`,
+    sc.challenges?.length ? `Off the record: ${sc.challenges.map((x) => `"${x.claim}" (${x.caught ? "called out" : "slipped past"})`).join("; ")}` : "",
     sc.strengths.length ? `Worked: ${sc.strengths.join(" ")}` : "",
     sc.weaknesses.length ? `Hurt it: ${sc.weaknesses.join(" ")}` : "",
     sc.tip ? `Tip: ${sc.tip}` : ""].filter(Boolean).join("\n");
 }
 
-function scorePanel(sc: Score, kind: ArgumentKind) {
+function scorePanel(sc: Checked, kind: ArgumentKind) {
   const check = (ok: boolean, label: string, detail?: string) =>
     h("div", { class: `crit ${ok ? "ok" : "no"}` }, h("span", { class: "mark", "aria-hidden": "true" }, ok ? "✓" : "✗"), h("span", null, label, detail ? h("span", { class: "muted" }, ` · ${detail}`) : null));
   const board = boardItems(cf(), pr!);
@@ -373,13 +394,16 @@ function scorePanel(sc: Score, kind: ArgumentKind) {
       check(cited.length > 0, "Backed by your case notes", cited.length ? cited.join(", ") : "nothing from your notes"),
       check(!!sc.relevance, "Relevance"),
       check(!!sc.persuasion, "Persuasion"),
-      check(!sc.unsupported_claims.length, "No unsupported claims", sc.unsupported_claims.length ? sc.unsupported_claims.join("; ") : undefined)),
+      check(!sc.claims_outside_record?.length, "Stayed on the record", sc.claims_outside_record?.length ? "you went beyond your notes" : undefined)),
+    sc.challenges?.length ? h("div", null, h("div", { class: "coach-h bad" }, "Off the record"),
+      h("ul", null, sc.challenges.map((x) => h("li", null, `“${x.claim}” — ${x.caught ? (x.contradicts ? "contradicts the record; called out" : "called out by the prosecution") : "slipped past the prosecution"}`))),
+      sc.original !== undefined && sc.original !== sc.score ? h("p", { class: "small muted", style: { margin: "4px 0 0" } }, `Caught bluffs cost you: score ${sc.original} → ${sc.score}, and the court trusts you less.`) : null) : null,
     sc.strengths.length ? h("div", null, h("div", { class: "coach-h good" }, "What worked"), h("ul", null, sc.strengths.map((x) => h("li", null, x)))) : null,
     sc.weaknesses.length ? h("div", null, h("div", { class: "coach-h bad" }, "What hurt it"), h("ul", null, sc.weaknesses.map((x) => h("li", null, x)))) : null,
     sc.tip ? h("div", { class: "tip" }, h("div", { class: "coach-h" }, "Coach's tip"), h("p", { style: { margin: 0 } }, sc.tip)) : null,
     sc.stronger_version ? h("details", null, h("summary", null, "Hear a stronger version"), h("p", { class: "stronger" }, sc.stronger_version)) : null,
     h("details", { class: "small muted" }, h("summary", null, "How scoring works"),
-      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against your case notes and California law. It checks four things: is your reasoning sound (plain English is fine, no citations needed), is it backed by things in your case notes, does it address the real issue, and is it persuasive for this audience? Claims that contradict your notes or invent facts count against you."),
+      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against your case notes and California law. It checks four things: is your reasoning sound (plain English is fine, no citations needed), is it backed by things in your case notes, does it address the real issue, and is it persuasive for this audience? You can bluff: claims beyond your notes aren't scored down, but the prosecution may call them out, which costs you points and credibility with the court."),
       h("p", null, "1 Nonsense (can't win) · 2 Weak (−5) · 3 Adequate (0) · 4 Strong (+4) · 5 Excellent (+7). The number is added to the d20 roll, so a strong argument usually wins and a weak one usually loses; the die decides close calls.")));
 }
 
@@ -405,7 +429,7 @@ function pleaView() {
       ? h("details", { class: "frame" }, h("summary", { class: "sc", style: { cursor: "pointer", color: "var(--brass)" } }, "Counter the offer (once)"),
         composer("Tell the prosecutor why this deal is too steep. Point to the weak spots in their case.", "Make the counteroffer", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `${c.prosecutor.name} considers it`));
-          const sc = await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text);
+          const sc = await checkBluffs(await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text), "counter");
           out.replaceChildren(scorePanel(sc, "counter"));
           addDoc(p, "note", "Your counteroffer", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
           const dice = counterPlea(c, p, career!, sc.score);
@@ -449,7 +473,7 @@ function trialView() {
       h("div", { class: "section-title" }, "Your opening statement"),
       composer("Tell the jury the story they'll hear. Juries want a story, not citations.", "Deliver the opening", async (text, out) => {
         out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
-        const sc = await evaluate(agent, c, p, "opening", "Defense opening statement to the jury", text);
+        const sc = await checkBluffs(await evaluate(agent, c, p, "opening", "Defense opening statement to the jury", text), "opening");
         scoreOpening(p, sc.score);
         addDoc(p, "note", "Defense opening statement", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
         p.trialStep = "cross"; save();
@@ -472,7 +496,7 @@ function trialView() {
     h("div", { class: "section-title" }, "Closing argument"),
     composer("Bring it home. Remind them of reasonable doubt and what came out in court.", "Deliver the closing", async (text, out) => {
       out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
-      const sc = await evaluate(agent, c, p, "closing", "Defense closing argument to the jury", text);
+      const sc = await checkBluffs(await evaluate(agent, c, p, "closing", "Defense closing argument to the jury", text), "closing");
       scoreClosing(p, sc.score);
       addDoc(p, "note", "Defense closing argument", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
       save();
@@ -567,7 +591,7 @@ function openConversation(conv: Conversation) {
         .map((l) => `${l.speaker.kind === "player" ? "DEFENSE" : "WITNESS"}: ${l.text}`).join("\n");
       if (asked) {
         toast("Your coach is reviewing the cross-examination...", 6000);
-        const sc = await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, asked);
+        const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, asked), "cross");
         scoreCross(p, sc.score);
         addDoc(p, "note", `Cross-examination of ${ch.name}`, `${asked}\n\n— Coach's notes —\n${critiqueText(sc)}`);
         save(); rerender();
@@ -672,7 +696,7 @@ function openBoard() {
   const items = boardItems(c, p);
   sheet(h("h2", null, "Case notes"),
     h("p", { class: "muted small" }, "Your working file: everything you can back up in court. The prosecution's evidence (the red bars show how much each piece hurts you), what you've dug up, and what witnesses told you on the record."),
-    h("p", { class: "muted small" }, "When you argue, the scorer checks your factual claims against these notes. Mention the facts in plain words; you don't need to name the items. A claim that isn't here, or contradicts it, counts against you. Nobody reads these out for you: you have to bring them up."),
+    h("p", { class: "muted small" }, "These are what you can back up. Mention them in plain words when you argue; nobody brings them up for you. You can claim things that aren't here (bluff), but the prosecution may call you on it, and every bluff they catch costs you points and credibility with the court. Your client's private admissions are privileged: the other side doesn't know them unless you say them."),
     h("div", { class: "section-title" }, "prosecution's evidence"),
     items.filter((i) => i.kind === "evidence").map((i) => h("div", { class: `boarditem ${i.suppressed ? "out" : ""}` },
       h("div", { class: "row" }, h("b", { class: "spacer" }, i.title), i.suppressed ? h("span", { class: "tag good" }, "Suppressed") : i.weight < i.base ? h("span", { class: "tag good" }, "Weakened") : null),

@@ -67,6 +67,16 @@ match Notion.
 - Verdict: ≥ DC + 5 full acquittal; ≥ DC acquittal on the main charge (lesser charge
   if the case has one); DC − 1 or − 2 hung jury; lower is guilty as charged.
 
+## Bluffing (D25)
+
+Arguments are scored as made: claims beyond the case notes aren't penalized by the scorer.
+Instead the scorer lists them, and the prosecution tries to call each one out: a claim that
+contradicts the record is caught automatically; an unsupported one is caught on a check
+(d20 + 2 + case difficulty vs 10 + Composure). Each catch costs 1 point of argument score
+(never below 2 by itself) and 1 credibility; each credibility point lost adds 2 to later
+motion difficulties and drags the verdict roll. Bluffs that slip past stand. Witnesses can
+be bluffed in interviews; they have no proof unless shown and decide in character.
+
 ## Harness
 
 The game is its own agent harness. Each call is rebuilt from engine state: role rules,

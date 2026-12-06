@@ -304,6 +304,7 @@ export function motionDC(cf: CaseFile, pr: CaseProgress, career: Career, motionI
   let dc = MOTION_BASE_DC + m.difficulty;
   if (m.supportedBy.length && !m.supportedBy.some((id) => pr.foundFacts.includes(id))) dc += MOTION_UNSUPPORTED_PENALTY;
   if (career.backstory === "fallen_star") dc += 1;
+  dc += credibilityPenalty(pr);
   return dc;
 }
 
@@ -356,6 +357,40 @@ export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motio
     }
   }
   return dice;
+}
+
+// ---------- bluffing ----------
+
+/** Each bluff the prosecution has caught makes the court 2 harder to persuade. */
+export function credibilityPenalty(pr: CaseProgress) { return Math.max(0, -(pr.credibility ?? 0)) * 2; }
+
+export interface ClaimCheck { claim: string; contradicts: boolean; caught: boolean; dice?: DiceResult; }
+
+/**
+ * Claims the lawyer made that aren't in the record. A claim that contradicts the record is
+ * caught automatically; an unsupported one is caught if the prosecution's check succeeds.
+ * Each catch costs 1 point of argument score (never below 2 on its own) and 1 point of
+ * credibility with the court, which makes later motions harder and sours the jury.
+ */
+export function challengeClaims(
+  cf: CaseFile, pr: CaseProgress, career: Career,
+  claims: { claim: string; contradicts: boolean }[], score: number, rng: Rng = defaultRng,
+): { score: number; results: ClaimCheck[] } {
+  const results: ClaimCheck[] = [];
+  let s = score;
+  for (const c of claims.slice(0, 3)) {
+    let caught = c.contradicts;
+    let dice: DiceResult | undefined;
+    if (!caught) {
+      dice = check(`${cf.prosecutor.name} checks the record`, 10 + career.skills.composure,
+        [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng);
+      pr.log.push(dice);
+      caught = dice.success;
+    }
+    if (caught) { s = Math.max(Math.min(s, 2), s - 1); pr.credibility = (pr.credibility ?? 0) - 1; }
+    results.push({ claim: c.claim, contradicts: c.contradicts, caught, dice });
+  }
+  return { score: s, results };
 }
 
 // ---------- plea ----------
@@ -428,6 +463,7 @@ export function rollVerdict(cf: CaseFile, pr: CaseProgress, career: Career, rng:
     { label: "Closing argument", value: pr.closingMod },
     { label: "Jury mood", value: pr.juryMood },
     { label: "Composure", value: Math.floor(career.skills.composure / 2) },
+    { label: "Credibility with the court", value: -Math.min(3, credibilityPenalty(pr) / 2) },
   ], rng);
   pr.log.push(dice);
   const margin = dice.total - dc;

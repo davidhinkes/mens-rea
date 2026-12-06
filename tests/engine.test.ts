@@ -127,3 +127,28 @@ describe("argument gate", () => {
     expect(fileMotion(vance, pr, career, "m_suppress", 4, fixed(roll(8))).success).toBe(true);
   });
 });
+
+describe("bluffing", () => {
+  it("caught bluffs cost score and credibility; contradictions are always caught", async () => {
+    const { challengeClaims, motionDC } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    const dcBefore = motionDC(vance, pr, career, "m_suppress");
+    const r = challengeClaims(vance, pr, career, [
+      { claim: "the camera footage shows the guard grabbing her", contradicts: false },
+      { claim: "Ruth never had the pills", contradicts: true },
+    ], 4, fixed(roll(19)));
+    expect(r.results.map((x) => x.caught)).toEqual([true, true]);
+    expect(r.score).toBe(2);
+    expect(pr.credibility).toBe(-2);
+    expect(motionDC(vance, pr, career, "m_suppress")).toBe(dcBefore + 4);
+  });
+  it("a bluff can slip past", async () => {
+    const { challengeClaims } = await import("../src/engine/game");
+    const career = newCareer("Test", "ex_cop");
+    const pr = newProgress(vance, career);
+    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, fixed(roll(2)));
+    expect(r.results[0].caught).toBe(false);
+    expect(r.score).toBe(4);
+  });
+});

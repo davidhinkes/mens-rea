@@ -74,5 +74,7 @@ take 5–60 s, so use it only where judgment matters and show progress while it 
   agent that matches it against the case's hidden leads, people and motions; the engine
   applies the result. Unmatched requests never create facts. Witness statements recorded in
   interviews are testimony on the board, capped per witness.
+- Bluffing (D25): score arguments as made; claims outside the case notes go to
+  `challengeClaims`, where the prosecution may catch them (cost: score and credibility).
 - Teaching game (D21): every scored argument gets a coach's critique (rubric checks, what
   worked, what hurt it, a tip and a stronger version) and the critique is saved to Documents.
