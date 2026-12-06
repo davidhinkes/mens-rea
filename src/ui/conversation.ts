@@ -54,6 +54,7 @@ export function openConversation(conv: Conversation) {
   const ch = c.characters.find((x) => x.id === conv.characterId)!;
   const onCross = conv.context === "cross", onDirect = conv.context === "direct";
   const inCourt = onCross || onDirect;
+  if (inCourt) delete conv.questionsLeft; // examinations have no limit (D35), even in older saves
   const finished = () => (onCross && p.crossDone.includes(ch.id)) || (onDirect && !!p.testimony?.[ch.id]?.done);
   const host = document.getElementById("overlay")!;
   const lines = h("div", { class: "lines", "aria-live": "polite" });
@@ -66,7 +67,7 @@ export function openConversation(conv: Conversation) {
   const scroll = () => requestAnimationFrame(() => { lines.scrollTop = lines.scrollHeight; });
   const updateHead = () => {
     att.textContent = `${onDirect && ch.id === c.clientId ? "your client" : ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}`;
-    qLeft.textContent = finished() ? "Stepped down" : inCourt ? `${conv.questionsLeft} question${conv.questionsLeft === 1 ? "" : "s"} left` : "";
+    qLeft.textContent = finished() ? "Stepped down" : "";
     scroll();
   };
   const sys = (text: string) => { addLine(conv, { kind: "system" }, text); lines.append(lineEl(c, conv.lines[conv.lines.length - 1])); scroll(); };
@@ -104,7 +105,6 @@ export function openConversation(conv: Conversation) {
   const say = async (textIn?: string) => {
     const text = (textIn ?? ta.value).trim();
     if (!text || busy || finished()) return;
-    if (inCourt && (conv.questionsLeft ?? 0) <= 0) return;
     busy = true; send.disabled = true; ta.value = ""; quick.replaceChildren();
     lines.append(lineEl(c, { speaker: { kind: "player" }, text, at: Date.now() }));
     scroll();
@@ -116,9 +116,8 @@ export function openConversation(conv: Conversation) {
       wait.remove();
       if (lead.leading) {
         addLine(conv, { kind: "player" }, text);
-        if (conv.questionsLeft !== undefined) conv.questionsLeft--;
         sys(`Objection, Your Honor: leading. ${c.judge.name}: "Sustained. Rephrase, counsel."${lead.why ? ` (${lead.why})` : ""}`);
-        save(); busy = false; send.disabled = false; updateHead(); afterQuestion();
+        save(); busy = false; send.disabled = false; updateHead();
         return;
       }
     }
@@ -156,19 +155,10 @@ export function openConversation(conv: Conversation) {
       reply.remove();
       conv.lines.pop(); // drop the unanswered player line so the transcript stays honest
       flushAfter(); // a fact the engine already revealed stays revealed
-      if (inCourt && conv.questionsLeft !== undefined) conv.questionsLeft++;
       sys(agentErrorText(e));
       ta.value = text;
     }
     busy = false; send.disabled = false; updateHead();
-    afterQuestion();
-  };
-  const afterQuestion = () => {
-    if (inCourt && (conv.questionsLeft ?? 0) <= 0) {
-      sys(onDirect ? `"Nothing further, Your Honor." ${c.judge.name}: "Cross-examination?"` : `"No further questions, Your Honor." ${ch.name} steps down.`);
-      lock();
-      leave.textContent = onDirect ? "The People cross" : "Back to court";
-    }
   };
   send.addEventListener("click", () => say());
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer:fine)").matches) { e.preventDefault(); say(); } });
@@ -177,7 +167,7 @@ export function openConversation(conv: Conversation) {
     showToCharacter(p, ch.id, item.id);
     say(`*shows ${ch.name.split(" ")[0]} the ${item.title.toLowerCase()}: ${item.text}*`);
   }) }, "Show evidence") as HTMLButtonElement;
-  const leave = h("button", { class: "ghost small", onclick: close }, finished() ? "Back to court" : onDirect ? "Nothing further" : onCross ? "Step down" : "Leave");
+  const leave = h("button", { class: "ghost small", onclick: close }, finished() ? "Back to court" : onDirect ? "Nothing further" : onCross ? "No further questions" : "Leave");
 
   host.innerHTML = "";
   host.appendChild(h("div", { class: "convo", role: "dialog", "aria-label": `${inCourt ? "On the stand" : "Talking to"}: ${ch.name}` },
@@ -194,7 +184,7 @@ export function openConversation(conv: Conversation) {
   }
   conv.lines.forEach((l) => lines.append(lineEl(c, l)));
   updateHead();
-  if (finished() || (inCourt && (conv.questionsLeft ?? 0) <= 0)) { lock(); if (!finished()) afterQuestion(); }
+  if (finished()) lock();
   else if (!conv.lines.length) {
     if (onDirect) {
       sys(`${c.judge.name}: "Call your next witness, counsel." "The defense calls ${ch.name}." ${ch.name} is sworn in${needsSubpoena(c, p, ch.id) ? ", here under subpoena and not hiding it" : ""}.`);

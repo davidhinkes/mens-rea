@@ -70,7 +70,7 @@ async def main():
         await pg.click("text=Deliver the opening"); await dice()
         await pg.click("text=The People call their witnesses"); await pg.wait_for_timeout(400)
         await pg.screenshot(path=f"{SHOTS}/11-trial.png", full_page=True)
-        await pg.click(".item:has-text('Dale Briggs') >> text=Take the stand"); await pg.wait_for_timeout(2500)
+        await pg.click("button:has-text('To the stand')"); await pg.wait_for_timeout(2500)
         await pg.screenshot(path=f"{SHOTS}/12a-peopledirect.png")
         for i in range(4):
             await pg.fill(".composer textarea", f"Question {i+1}: isn't it true the floor was wet?"); await pg.click(".composer >> text=Ask"); await pg.wait_for_timeout(700)
@@ -80,7 +80,9 @@ async def main():
         await dice(); await pg.wait_for_timeout(500)
         await pg.screenshot(path=f"{SHOTS}/12c-crossfeedback.png")
         await pg.click(".sheet >> text=Close"); await pg.wait_for_timeout(300)
-        await pg.click("text=The People rest"); await pg.wait_for_timeout(300)
+        await pg.click("button:has-text('No questions')"); await pg.wait_for_timeout(300)  # Officer Doyle
+        await pg.screenshot(path=f"{SHOTS}/12e-people-rest.png", full_page=True)
+        await pg.click("text=The defense case"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f"{SHOTS}/13a-defense.png", full_page=True)
         await pg.click(".item:has-text('Ruth Vance') >> text=Call to the stand"); await pg.wait_for_timeout(400)
         await pg.fill(".composer textarea", "Isn't it true the guard grabbed you first?"); await pg.click(".composer >> text=Ask"); await pg.wait_for_timeout(900)

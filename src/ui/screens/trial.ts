@@ -1,5 +1,5 @@
 // Trial (witness list, opening, both cases, closing) and the verdict.
-import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena } from "../../engine/game";
+import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, waiveCross } from "../../engine/game";
 import { MAX_DEFENSE_WITNESSES } from "../../engine/rules";
 import { type Review, type CaseFile } from "../../engine/types";
 import { evaluate, promisesKept } from "../../harness/director";
@@ -32,14 +32,28 @@ export function trialView() {
       }));
   }
   if (step === "cross") {
-    const wits = c.characters.filter((x) => x.testifies);
+    // The People call their witnesses in their own order (D36); the defense only cross-examines.
+    const done = c.characters.filter((x) => x.testifies && p.crossDone.includes(x.id));
+    const next = nextPeoplesWitness(c, p);
     return h("div", null,
-      h("p", null, `The People's case. ${c.prosecutor.name} examines each witness first; you can read that testimony, then cross-examine: four questions, then they step down. What comes out on the stand hits the prosecution harder than anything in discovery.`),
-      h("div", { class: "section-title" }, "prosecution witnesses"),
-      wits.map((w) => h("div", { class: "item" }, portrait(w.portraitSeed, w.name),
+      h("p", null, `The People's case. ${c.prosecutor.name} calls each witness and examines them first; then it's your cross, for as long as you need. What comes out on the stand hits the prosecution harder than anything in discovery.`),
+      done.length ? h("div", { class: "section-title" }, "have testified") : null,
+      done.map((w) => h("div", { class: "item" }, portrait(w.portraitSeed, w.name),
         h("div", null, h("b", null, w.name), h("span", { class: "meta" }, w.role)),
-        h("button", { class: "small", onclick: () => talk(w.id, "cross") }, p.crossDone.includes(w.id) ? "Transcript" : "Take the stand"))),
-      h("button", { class: "wide", style: { marginTop: "22px" }, onclick: () => { p.trialStep = "defense"; save(); rerender(); window.scrollTo(0, 0); } }, "The People rest: the defense case"));
+        p.conversations.some((x) => x.characterId === w.id && x.context === "cross")
+          ? h("button", { class: "ghost small", onclick: () => talk(w.id, "cross") }, "Transcript") : null)),
+      next
+        ? h("div", { class: "frame stack", style: { marginTop: "18px" } },
+            h("p", { style: { margin: 0 } }, `${c.prosecutor.name}: "The People call ${next.name}."`),
+            h("div", { class: "item" }, portrait(next.portraitSeed, next.name),
+              h("div", null, h("b", null, next.name), h("span", { class: "meta" }, next.role))),
+            h("div", { class: "row" },
+              h("button", { class: "ghost small", onclick: () => { waiveCross(p, next.id); save(); rerender(); } }, "No questions"),
+              h("span", { class: "spacer" }),
+              h("button", { onclick: () => talk(next.id, "cross") }, "To the stand")))
+        : h("div", { class: "stack", style: { marginTop: "18px" } },
+            h("p", null, `${c.prosecutor.name}: "The People rest, Your Honor."`),
+            h("button", { class: "wide", onclick: () => { p.trialStep = "defense"; save(); rerender(); window.scrollTo(0, 0); } }, "The defense case")));
   }
   if (step === "defense") {
     if (!p.defenseWitnesses) return witnessListView(() => { /* stays in the defense case */ });

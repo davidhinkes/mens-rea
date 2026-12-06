@@ -1,7 +1,7 @@
 // Pure game logic. The UI and the harness call these; nothing here talks to a model.
 import { check, defaultRng, type Rng } from "./dice";
 import {
-  ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS, DIRECT_QUESTIONS, HARM_IN_COURT, IMPEACH_DC,
+  ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, HARM_IN_COURT, IMPEACH_DC,
   MAX_DEFENSE_WITNESSES, MAX_OBJECTIONS, MIN_WINNING_SCORE, SCORE_MOD,
 } from "./rules";
 import type {
@@ -210,7 +210,6 @@ export function startConversation(cf: CaseFile, pr: CaseProgress, charId: string
     characterId: charId,
     context,
     lines: [],
-    questionsLeft: context === "cross" ? CROSS_QUESTIONS : context === "direct" ? DIRECT_QUESTIONS : undefined,
   };
   pr.conversations.push(conv);
   return conv;
@@ -614,6 +613,19 @@ export function prosecutionCross(cf: CaseFile, pr: CaseProgress, witnessId: stri
   t.dice = dice;
   t.done = true;
   return { harmful, weakness: w.weakness, dice, impeached };
+}
+
+/**
+ * The People's case runs in their order (D36): the next prosecution witness to take the stand,
+ * or undefined once all have testified and the People rest.
+ */
+export function nextPeoplesWitness(cf: CaseFile, pr: CaseProgress) {
+  return cf.characters.find((c) => c.testifies && !pr.crossDone.includes(c.id));
+}
+
+/** "No questions, Your Honor": the witness steps down without a cross. */
+export function waiveCross(pr: CaseProgress, witnessId: string) {
+  if (!pr.crossDone.includes(witnessId)) pr.crossDone.push(witnessId);
 }
 
 export function verdictDC(cf: CaseFile, pr: CaseProgress) {

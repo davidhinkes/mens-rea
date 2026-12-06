@@ -104,7 +104,8 @@ replay the real prompt and check `stop_reason` (L28).
 - Motions (D27, D31): target = 11 + 3 x (legal bar - argument score); the bar is the law's
   demand on these facts (`legalBar`), the argument is how well the player made it. Show both
   and the number needed, then the judge rules on one roll (no separate Roll button).
-- Trial (D29, D30): the People's direct comes before each cross; the defense files a witness
+- Trial (D29, D30, D35, D36): the People call their witnesses in their order and the direct
+  comes before each cross; examinations have no question limit; the defense files a witness
   list, examines its own witnesses (leading draws an objection), and the engine decides what
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
 - Bluffing (D25, D34): score arguments as made; the People object to claims outside the case

@@ -79,6 +79,8 @@ case**. That number sets the plea offers you get and your odds with the jury.
 | D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
 | D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
 | D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D36 | The People run their case | The prosecutor calls the People's witnesses one after another in their order; the defense only cross-examines (or waives it), then the People rest | Who the prosecution calls is the prosecution's choice; picking from a list felt like running their case for them |
+| D35 | No question limit | Cross and direct examinations run until you say "No further questions". The judge doesn't cut you off | A real court gives counsel reasonable time; a fixed count cut off cross-examinations mid-thread. The server's per-IP and daily limits still cap spend |
 | D34 | Every roll is yours | The other side never rolls. When the People object to a claim beyond your notes, the judge rules at once: a claim that contradicts the record is sustained; an unsupported one is ruled on a hidden roll of yours (Composure). You see only the ruling and its reason. Broken opening promises come back in the People's rebuttal without a roll. Every result is colored from your side: green good for you, red bad | The other side's dice were confusing ("success" that was bad news), and a back-and-forth over each objection was too slow |
 | D33 | Voice input (dropped) | No Speak button. Players dictate with the phone keyboard's mic, which works in every browser (D6) | The browser's speech API fails in Chrome on iPhone (L30), and a server-side service would add cost and a key for something the keyboard already does |
 | D32 | Talks are remembered | Coming back to someone shows your earlier talks with them (collapsed) and a greeting that fits how they feel about you. Each talk is filed to Documents when you leave, and a short summary becomes the character's memory of it for later visits, alongside the last lines word for word | Investigation is a relationship; nobody should forget you between visits |
@@ -211,11 +213,13 @@ weaken the case. An unmatched one wins at most a small edge.
    People (PC 1054.3). A witness who distrusts you comes under subpoena, and it shows.
 2. **Opening statement.** It's scored and sets the jury's starting mood. Openings are never
    objected to. Claims beyond your notes become promises the evidence must keep (D25).
-3. **The People's case.** For each prosecution witness, the prosecutor's direct examination
-   plays out first (DA's file only). Then you cross-examine with 4 questions. Questions that
+3. **The People's case.** The prosecutor calls the witnesses in the People's order (D36); you
+   don't choose who testifies. For each, the prosecutor's direct examination plays out first
+   (DA's file only). Then you cross-examine or say "No questions". When all have testified,
+   the People rest. Your cross runs as long as you like and ends with "No further questions" (D35). Questions that
    assume facts not in evidence can draw objections. Facts that first come out on the stand
    hit the People harder than in discovery.
-4. **The defense case.** You call each listed witness and ask up to 5 open questions. A
+4. **The defense case.** You call each listed witness and ask open questions for as long as you like (D35). A
    leading question draws "Objection, leading", which the judge sustains, and it costs the
    question (EC 767). A helpful fact the witness tells the jury counts as testimony. Then the
    People cross. The engine decides that every damaging fact the witness knows comes out,

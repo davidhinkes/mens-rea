@@ -87,7 +87,7 @@ describe("defense witnesses", () => {
   it("a direct exam starts with its question budget", () => {
     const { pr } = setup();
     const conv = startConversation(vance, pr, "teo", "direct");
-    expect(typeof conv !== "string" && conv.questionsLeft).toBe(5);
+    expect(typeof conv !== "string" && conv.questionsLeft).toBeUndefined(); // no limit (D35)
   });
 });
 
@@ -133,5 +133,27 @@ describe("D32: talks are remembered", () => {
     expect(takeUnfiled(conv)).toHaveLength(0);
     addLine(conv, { kind: "player" }, "One more thing.");
     expect(takeUnfiled(conv).map((l) => l.text)).toEqual(["One more thing."]);
+  });
+});
+
+describe("D36: the People call their witnesses in order", () => {
+  it("next witness is the first who hasn't testified; a waived cross moves on; then the People rest", async () => {
+    const { nextPeoplesWitness, waiveCross, newCareer, newProgress } = await import("../src/engine/game");
+    const vance = vanceJson as unknown as CaseFile;
+    const pr = newProgress(vance, newCareer("T", "local_kid"));
+    const order = vance.characters.filter((c) => c.testifies).map((c) => c.id);
+    expect(nextPeoplesWitness(vance, pr)?.id).toBe(order[0]);
+    for (const id of order) { expect(nextPeoplesWitness(vance, pr)?.id).toBe(id); waiveCross(pr, id); }
+    expect(nextPeoplesWitness(vance, pr)).toBeUndefined();
+  });
+});
+
+describe("D35: no question limit in court", () => {
+  it("a cross or direct starts with no count", async () => {
+    const { startConversation, newCareer, newProgress } = await import("../src/engine/game");
+    const vance = vanceJson as unknown as CaseFile;
+    const pr = newProgress(vance, newCareer("T", "local_kid"));
+    const conv = startConversation(vance, pr, "briggs", "cross");
+    expect(typeof conv !== "string" && conv.questionsLeft).toBeUndefined();
   });
 });

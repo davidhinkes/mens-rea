@@ -158,7 +158,7 @@ export interface Conversation {
   characterId: string;
   context: "intake" | "interview" | "cross" | "direct"; // cross: a People's witness; direct: a defense witness
   lines: Line[];
-  questionsLeft?: number;       // cross-examination budget
+  questionsLeft?: number;       // only in saves from before D35: examinations have no limit now
   summary?: string;             // the character's memory of this talk, for later visits (D32)
   filedLines?: number;          // lines already written to Documents
 }

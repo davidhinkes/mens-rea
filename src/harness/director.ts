@@ -49,7 +49,6 @@ export async function characterTurn(
   const inCourt = conv.context === "cross" || conv.context === "direct";
   const onDirect = conv.context === "direct";
   addLine(conv, { kind: "player" }, playerLine);
-  if (inCourt && conv.questionsLeft !== undefined) conv.questionsLeft--;
 
   const known = factsKnownBy(cf, ch.id);
   const avail = known.filter((f) => pr.foundFacts.includes(f.id) || !f.unlock || (f.unlock.attitude !== undefined && (pr.attitudes[ch.id] ?? 0) >= f.unlock.attitude && !f.unlock.check && !f.unlock.shown));
