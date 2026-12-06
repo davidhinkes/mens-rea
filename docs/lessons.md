@@ -268,9 +268,11 @@ The access code was removed so anyone can play. Every call now bills David's Ant
 **What happened.** When the prosecution caught a bluff, the dice line read "Deputy DA ... checks
 the record: ... success" in green, which looks like good news. It was their success.
 
-**Guard.** Rolls made by the other side carry `against: true`. The UI colors and words them
-from the player's view: "against you" or "in your favor". Tests: `tests/guards.test.ts` "L20".
-Rule: any new roll made by an opponent sets `against`.
+**Guard.** First, rolls by the other side were marked `against` and worded "against you".
+That still confused David, so the other side no longer rolls at all (D34): the player answers
+an objection and makes the one roll, and success is always green. Tests:
+`tests/guards.test.ts` "L20". Rule: never add a roll for an opponent. If the other side acts,
+give the player a response, then one roll of theirs decides.
 
 ## L21. Why a roll couldn't succeed was never shown (code review, Dec 2026)
 

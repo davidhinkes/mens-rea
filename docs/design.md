@@ -79,6 +79,7 @@ case**. That number sets the plea offers you get and your odds with the jury.
 | D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
 | D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
 | D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D34 | Every roll is yours | The other side never rolls. When the People object to a claim beyond your notes, you answer: withdraw it (a point of argument score) or stand by it on one Composure roll of yours. A claim that contradicts the record is sustained with no roll. Broken opening promises come back in the People's rebuttal without a roll. Every result is colored from your side: green good for you, red bad | The other side's dice were confusing ("success" that was bad news); you should act, and then one roll decides |
 | D33 | Voice input (dropped) | No Speak button. Players dictate with the phone keyboard's mic, which works in every browser (D6) | The browser's speech API fails in Chrome on iPhone (L30), and a server-side service would add cost and a key for something the keyboard already does |
 | D32 | Talks are remembered | Coming back to someone shows your earlier talks with them (collapsed) and a greeting that fits how they feel about you. Each talk is filed to Documents when you leave, and a short summary becomes the character's memory of it for later visits, alongside the last lines word for word | Investigation is a relationship; nobody should forget you between visits |
 | D31 | One roll per motion | A motion runs as one hearing: the People respond (caught bluffs shown inline), the bar, your argument and the number needed are shown, and the judge rules on a single d20 with no Roll button | One clear moment of suspense instead of two (L6) |
@@ -184,8 +185,8 @@ hearing:
    law is for this remedy on these facts, however well it's argued. The bar is averaged with
    the case file's designed difficulty, and goes up by 1 if nothing in your notes supports it.
 2. The **evaluator** scores **your argument** (1–5).
-3. The prosecution responds. Claims beyond your notes may be caught (D25), and those catches
-   are shown inline.
+3. The prosecution responds. It may object to claims beyond your notes (D25), and you answer
+   each set of objections once: withdraw or stand by them (D34). It all shows inline.
 4. The screen shows the bar, your argument and the number you need on the d20. Target =
    11 + 3 × (bar − argument) + credibility penalty. You add Precedent and any backstory
    bonus.
@@ -294,25 +295,26 @@ to excellent (diversion or dismissal). A successful counter moves the offer one 
 ## 1.8 Bluffing and promises (D25)
 
 - **Scored as made.** Arguments are scored as if their claims were true. Claims beyond the
-  case notes aren't scored down. Instead the scorer lists them, and the prosecution tries to
-  catch each one:
-  - A claim that contradicts the record is caught automatically.
-  - An unsupported one is caught on a check: d20 + 2 + case difficulty vs 10 + your
-    Composure.
+  case notes aren't scored down. Instead the scorer lists them, and the prosecution objects
+  (D34):
+  - A claim that contradicts the record is sustained outright. No roll, no answer.
+  - For the unsupported ones you answer once: **withdraw** them (each costs 1 point of
+    argument score, credibility kept) or **stand by** them on one roll of yours: d20 + your
+    Composure vs 12 + case difficulty. Win and they stand; lose and each is sustained.
 - **Few objections, explained** (L29). Only specific new facts count, never inferences or
   characterizations. The prosecution challenges at most 2 per argument, contradictions first.
   Each challenge shows the objection's ground, the judge's ruling with the reason (what the
-  record shows or lacks), the dice and the rule: CALCRIM 222 for argument, EC 765/767 for
+  record shows or lacks), your roll if you made one, and the rule: CALCRIM 222 for argument, EC 765/767 for
   questions.
-- **The cost of getting caught.** Each catch costs 1 point of argument score (never below 2
+- **The cost of a sustained objection.** Each one costs 1 point of argument score (never below 2
   by itself) and 1 credibility. Each lost credibility point adds 2 to later motion targets
   and drags the verdict roll.
 - **Bluffing witnesses.** Witnesses can be bluffed in interviews. They have no proof unless
   you show them, and they decide in character whether to believe you.
 - **Openings and promises.** Openings are never objected to. Claims in the opening that go
   beyond the notes become promises. At closing, the game checks which promises the evidence
-  now backs. For each unkept one, the prosecution may throw it back in its closing (same
-  check as a bluff), costing a point of jury mood.
+  now backs. The prosecution throws up to 2 unkept ones back in its rebuttal, which the
+  defense can't answer, each costing a point of jury mood. No roll (D34).
 
 ## 1.9 Inner voices
 

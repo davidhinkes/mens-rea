@@ -1,8 +1,8 @@
 // The shared argument composer, bluff checks and the commentary panel (D25, D26).
-import { boardItems, challengeClaims } from "../engine/game";
-import { type ClaimCheck, type Review } from "../engine/types";
+import { answerable, boardItems, challengeClaims, objectionsTo } from "../engine/game";
+import { type ClaimCheck, type DiceResult, type Review } from "../engine/types";
 import { type ArgumentKind, type Score } from "../harness/director";
-import { diceLine, h, toast } from "./kit";
+import { diceLine, h, showDice, toast } from "./kit";
 import { career, pr, cf, agentErrorText } from "./state";
 import { save } from "./flow";
 import { openBoard } from "./sheets";
@@ -27,19 +27,38 @@ export const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Mat
 
 export type Checked = Review;
 
-/** Let the prosecution try to call out claims that aren't in the record. */
 /**
- * The People challenge claims beyond the record (D25). Each challenged claim is shown as a real
- * exchange: the objection and its ground, the judge's ruling with the reason, the dice and the
- * rule, inline in `into` where the player can read it (L29). Unchallenged claims show only in
- * the commentary.
+ * The People object to claims beyond the record (D25, L29), and the player answers (D34). The
+ * objections appear inline in `into`; a claim that contradicts the record is sustained outright;
+ * for the rest the player withdraws them or stands by them on one roll of their own. Then the
+ * rulings show, each with its reason and the rule. Unchallenged claims show only in the commentary.
  */
 export async function checkBluffs(sc: Score, kind: ArgumentKind, into: HTMLElement): Promise<Checked> {
   const c = cf(), p = pr!;
   if (!sc.claims_outside_record?.length || kind === "advice") return sc;
-  const r = challengeClaims(c, p, career!, sc.claims_outside_record, sc.score);
-  const shown = r.results.filter((x) => x.challenged);
-  if (shown.length) into.append(objectionBlock(kind, shown));
+  const claims = sc.claims_outside_record;
+  const open = answerable(claims);
+  let standBy = false;
+  if (open.length) {
+    const block = objectionBlock(kind, objectionsTo(claims).objected.map((x) => ({ ...x, caught: x.contradicts, challenged: true })), true);
+    into.append(block);
+    standBy = await new Promise<boolean>((resolve) => {
+      const them = open.length > 1 ? "them" : "it";
+      const answer = h("div", { class: "stack" },
+        h("p", { class: "small", style: { margin: 0 } }, open.length > 1
+          ? "Answer the objections. Withdraw the claims (each costs a point of argument score), or stand by them and roll Composure: win and they stand; lose and each is sustained, costing a point of score and credibility with the court."
+          : "Answer the objection. Withdraw the claim (it costs a point of argument score), or stand by it and roll Composure: win and it stands; lose and it's sustained, costing a point of score and credibility with the court."),
+        h("div", { class: "row" },
+          h("button", { class: "ghost", onclick: () => resolve(false) }, `Withdraw ${them}`),
+          h("span", { class: "spacer" }),
+          h("button", { onclick: () => resolve(true) }, `Stand by ${them}`)));
+      block.append(answer);
+    });
+    block.remove();
+  }
+  const r = challengeClaims(c, p, career!, claims, sc.score, standBy);
+  if (r.dice) await showDice(r.dice, r.dice.success ? "The judge lets it stand." : "Sustained.");
+  into.append(objectionBlock(kind, r.results.filter((x) => x.challenged), false, r.dice));
   save();
   return { ...sc, score: r.score, challenges: r.results, original: sc.score };
 }
@@ -49,13 +68,18 @@ const OBJECTION_LAW: Partial<Record<ArgumentKind, string>> = {
   cross: "EC 765 / 767: the court controls how witnesses are questioned. A question that assumes a fact no one has testified to is improper, because the jury hears the fact in the question itself.",
 };
 
-export function objectionBlock(kind: ArgumentKind, list: ClaimCheck[]): HTMLElement {
+/** The objections, and once ruled on, each ruling (green for you, red against) with the one roll. */
+export function objectionBlock(kind: ArgumentKind, list: ClaimCheck[], pending = false, dice?: DiceResult): HTMLElement {
   const law = OBJECTION_LAW[kind];
+  const tone = (x: ClaimCheck) => x.caught || x.withdrawn ? "bad" : "good";
   return h("div", { class: "frame stack objections" },
     h("div", { class: "section-title", style: { margin: 0 } }, list.length === 1 ? "Objection" : `Objections (${list.length})`),
     list.map((x) => h("div", { class: "stack objection" },
-      objectionLines(kind, x, cf().prosecutor.name, cf().judge.name).map((t, i) => h("div", { class: `line system ${i === 0 ? "" : x.caught ? "bad" : "good"}` }, t)),
-      x.dice ? diceLine(x.dice) : h("div", { class: "line dice" }, "No roll: it contradicts the record outright, so the objection is automatic."))),
+      objectionLines(kind, x, cf().prosecutor.name, cf().judge.name)
+        .slice(0, pending && !x.contradicts ? 1 : 2)
+        .map((t, i) => h("div", { class: `line system ${i === 0 ? "" : tone(x)}` }, t)),
+      x.contradicts ? h("div", { class: "line dice" }, "No answer possible: it contradicts the record, so the objection is sustained.") : null)),
+    dice ? diceLine(dice) : null,
     law ? h("p", { class: "small muted", style: { margin: 0 } }, `The rule: ${law}`) : null);
 }
 
@@ -76,6 +100,7 @@ export function effectText(sc: Review, kind: ArgumentKind) {
 }
 
 const claimOutcome = (x: ClaimCheck) => !x.challenged && !x.caught ? "not in your notes; the People didn't object."
+  : x.withdrawn ? "not in evidence; you withdrew it."
   : x.caught ? (x.contradicts ? "contradicts the record; objection sustained." : "not in evidence; objection sustained.")
   : "not in evidence; objection overruled, so it got past.";
 

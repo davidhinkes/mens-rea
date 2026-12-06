@@ -142,7 +142,7 @@ describe("argument gate", () => {
 });
 
 describe("bluffing", () => {
-  it("caught bluffs cost score and credibility; contradictions are always caught", async () => {
+  it("sustained objections cost score and credibility; contradictions are sustained without a roll", async () => {
     const { challengeClaims, motionTarget } = await import("../src/engine/game");
     const career = newCareer("Test", "local_kid");
     const pr = newProgress(vance, career);
@@ -150,29 +150,42 @@ describe("bluffing", () => {
     const r = challengeClaims(vance, pr, career, [
       { claim: "the camera footage shows the guard grabbing her", contradicts: false },
       { claim: "Ruth never had the pills", contradicts: true },
-    ], 4, fixed(roll(19)));
+    ], 4, true, fixed(roll(2)));
+    expect(r.dice?.success).toBe(false); // your roll, and you lost it
     expect(r.results.map((x) => x.caught)).toEqual([true, true]);
     expect(r.score).toBe(2);
     expect(pr.credibility).toBe(-2);
     expect(motionTarget(pr, career, 3, 3)).toBe(dcBefore + 4);
   });
-  it("a bluff can slip past", async () => {
+  it("standing by a claim and winning the roll keeps it", async () => {
     const { challengeClaims } = await import("../src/engine/game");
     const career = newCareer("Test", "ex_cop");
     const pr = newProgress(vance, career);
-    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, fixed(roll(2)));
+    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, true, fixed(roll(19)));
+    expect(r.dice?.success).toBe(true);
     expect(r.results[0].caught).toBe(false);
     expect(r.score).toBe(4);
+  });
+  it("withdrawing costs a point of score but no credibility, and nobody rolls", async () => {
+    const { challengeClaims } = await import("../src/engine/game");
+    const career = newCareer("Test", "ex_cop");
+    const pr = newProgress(vance, career);
+    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }, { claim: "y", contradicts: false }], 4, false);
+    expect(r.dice).toBeUndefined();
+    expect(r.results.every((x) => x.withdrawn && !x.caught)).toBe(true);
+    expect(r.score).toBe(2);
+    expect(pr.credibility ?? 0).toBe(0);
   });
 });
 
 describe("opening promises", () => {
-  it("unkept promises the prosecutor presses cost jury mood", async () => {
+  it("unkept promises the prosecutor presses cost jury mood, at most two of them", async () => {
     const { brokenPromises } = await import("../src/engine/game");
     const career = newCareer("Test", "local_kid");
     const pr = newProgress(vance, career);
-    const r = brokenPromises(vance, pr, career, [{ claim: "you'll see the footage", contradicts: false }], fixed(roll(18)));
-    expect(r[0].caught).toBe(true);
-    expect(pr.juryMood).toBe(-1);
+    pr.juryMood = 2;
+    const r = brokenPromises(pr, ["a", "b", "c"].map((claim) => ({ claim, contradicts: false })));
+    expect(r.map((x) => x.caught)).toEqual([true, true, false]);
+    expect(pr.juryMood).toBe(0);
   });
 });

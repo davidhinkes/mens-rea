@@ -23,7 +23,9 @@ export function pleaView() {
         composer("Your counteroffer", "Make the counteroffer", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `${c.prosecutor.name} considers it`));
           const objections = h("div");
-          const sc = await checkBluffs(await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text), "counter", objections);
+          const raw = await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text);
+          out.replaceChildren(objections); // the People's objections and your answer show here (D34)
+          const sc = await checkBluffs(raw, "counter", objections);
           addDoc(p, "note", "Your counteroffer", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
           const dice = counterPlea(c, p, career!, sc.score);
           sc.effect = { strength: 0, jury: 0, roll: argumentRollMod(sc.score) };

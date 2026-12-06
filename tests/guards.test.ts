@@ -54,22 +54,24 @@ describe("L13: findings read correctly in court", () => {
   });
 });
 
-describe("L20: the other side's rolls read from the player's view", () => {
-  it("a bluff check and a broken-promise check are marked as the prosecution's rolls", async () => {
+describe("L20: every roll is the player's (D34)", () => {
+  it("bluff objections and broken promises never roll for the prosecution", async () => {
     const { challengeClaims, brokenPromises, newCareer, newProgress } = await import("../src/engine/game");
     const career = newCareer("T", "local_kid");
     const pr = newProgress(vance, career);
-    const caught = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, () => 0.999).results[0];
-    expect(caught.dice?.against).toBe(true);
-    expect(caught.caught).toBe(true);
-    expect(brokenPromises(vance, pr, career, [{ claim: "y", contradicts: false }], () => 0.999)[0].dice?.against).toBe(true);
+    const before = pr.log.length;
+    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, true, () => 0.999);
+    expect(r.dice?.label).toMatch(/^You stand by/);
+    expect(r.dice?.success).toBe(true);
+    expect(r.results[0].caught).toBe(false); // your success is good for you
+    brokenPromises(pr, [{ claim: "y", contradicts: false }]);
+    expect(pr.log.length).toBe(before + 1); // only the roll you chose to make
   });
-  it("UI wording: their success is shown as against you", async () => {
-    const { goodForYou, resultWord } = await import("../src/ui/kit");
-    const theirs = { label: "DA checks the record", roll: 15, mods: [], total: 15, dc: 12, success: true, against: true };
-    expect(goodForYou(theirs)).toBe(false);
-    expect(resultWord(theirs)).toBe("against you");
-    expect(goodForYou({ ...theirs, against: undefined })).toBe(true);
+  it("UI wording: success is success, colored for you", async () => {
+    const { resultWord } = await import("../src/ui/kit");
+    const d = { label: "You stand by your claim", roll: 15, mods: [], total: 15, dc: 12, success: true };
+    expect(resultWord(d)).toBe("success");
+    expect(resultWord({ ...d, success: false })).toBe("failure");
   });
 });
 
@@ -118,7 +120,7 @@ describe("L29: objections are few, chosen, and explained", () => {
     const { challengeClaims, newCareer, newProgress } = await import("../src/engine/game");
     const career = newCareer("T", "local_kid");
     const pr = newProgress(vance, career);
-    const r = challengeClaims(vance, pr, career, claims, 4, () => 0.999);
+    const r = challengeClaims(vance, pr, career, claims, 4, true, () => 0.001);
     const challenged = r.results.filter((x) => x.challenged);
     expect(challenged.map((x) => x.claim)).toEqual(["B", "A"]);
     expect(r.results.find((x) => x.claim === "C")).toMatchObject({ challenged: false, caught: false });

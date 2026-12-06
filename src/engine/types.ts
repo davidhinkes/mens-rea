@@ -142,7 +142,6 @@ export interface DiceResult {
   total: number;
   dc: number;
   success: boolean;
-  against?: boolean;            // the other side's roll: its success is bad for the player (L20)
   note?: string;                // why a roll can't succeed, shown with it (L21)
 }
 
@@ -220,7 +219,7 @@ export interface OutsideClaim {
 }
 
 /** A claim beyond the record and whether the prosecution caught it (D25). */
-export interface ClaimCheck extends OutsideClaim { caught: boolean; dice?: DiceResult; challenged?: boolean; }
+export interface ClaimCheck extends OutsideClaim { caught: boolean; challenged?: boolean; withdrawn?: boolean; }
 
 /** What an argument changed, as the engine applied it. The UI shows this; it never recomputes it. */
 export interface Effect {

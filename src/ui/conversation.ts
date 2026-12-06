@@ -84,7 +84,9 @@ export function openConversation(conv: Conversation) {
       sheet(h("h2", null, `Your cross of ${ch.name}`), body);
       const record = transcriptText(c, conv.lines);
       const objections = h("div");
-      const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, record), "cross", objections);
+      const raw = await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, record);
+      body.replaceChildren(objections); // the People's objections and your answer show here (D34)
+      const sc = await checkBluffs(raw, "cross", objections);
       sc.effect = scoreCross(p, sc.score);
       addDoc(p, "note", `Cross-examination of ${ch.name}`, `${record}\n\n— Commentary —\n${critiqueText(sc)}`);
       save(); rerender();

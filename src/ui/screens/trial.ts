@@ -3,7 +3,7 @@ import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClos
 import { MAX_DEFENSE_WITNESSES } from "../../engine/rules";
 import { type Review, type CaseFile } from "../../engine/types";
 import { evaluate, promisesKept } from "../../harness/director";
-import { diceLine, h, portrait, showDice, toast } from "../kit";
+import { h, portrait, showDice, toast } from "../kit";
 import { rerender, go, setPr, agent, career, pr, cf, dollars } from "../state";
 import { save } from "../flow";
 import { outcomeLabel } from "./office";
@@ -71,15 +71,14 @@ export function trialView() {
       out.replaceChildren(hearing);
       const unkept = promises.filter((_, i) => !kept[i]);
       if (unkept.length) {
-        const res = brokenPromises(c, p, career!, unkept);
+        const res = brokenPromises(p, unkept);
         hearing.append(h("div", { class: "frame stack objections" },
           h("div", { class: "section-title", style: { margin: 0 } }, "The People's rebuttal"),
           res.map((x) => h("div", { class: "stack objection" },
             h("div", { class: "line system" }, `In your opening you told the jury: “${x.claim.replace(/[.!?]+$/, "")}.” No evidence at trial backed that up.`),
             h("div", { class: `line system ${x.caught ? "bad" : "good"}` }, x.caught
               ? `${c.prosecutor.name}: "In opening, counsel promised you ${midSentence(x.claim)}. Did you hear one witness say that? Neither did I." The jury notices: their mood toward you drops.`
-              : `${c.prosecutor.name} doesn't press it. The broken promise passes without comment.`),
-            diceLine(x.dice!))),
+              : `${c.prosecutor.name} doesn't press it. The broken promise passes without comment.`))),
           h("p", { class: "small muted", style: { margin: 0 } }, "Why: an opening statement previews what the evidence will show. When it doesn't show it, the other side gets to say so (CALCRIM 222: what the lawyers say is not evidence).")));
         p.promiseResults = res;
         save();

@@ -391,53 +391,63 @@ export function credibilityPenalty(pr: CaseProgress) { return Math.max(0, -(pr.c
 export type { ClaimCheck } from "./types";
 
 /**
- * Claims the lawyer made that aren't in the record. A claim that contradicts the record is
- * caught automatically; an unsupported one is caught if the prosecution's check succeeds.
- * Each catch costs 1 point of argument score (never below 2 on its own) and 1 point of
- * credibility with the court, which makes later motions harder and sours the jury.
+ * The claims the People object to (L29): a real prosecutor picks their spots, the most damaging
+ * first (contradictions), at most MAX_OBJECTIONS. The rest go unchallenged and cost nothing.
+ */
+export function objectionsTo(claims: OutsideClaim[]): { objected: OutsideClaim[]; unchallenged: OutsideClaim[] } {
+  const ranked = [...claims.slice(0, 3)].sort((a, b) => Number(b.contradicts) - Number(a.contradicts));
+  return { objected: ranked.slice(0, MAX_OBJECTIONS), unchallenged: ranked.slice(MAX_OBJECTIONS) };
+}
+
+/** Objected claims the defense can answer: the ones that don't flatly contradict the record. */
+export const answerable = (claims: OutsideClaim[]) => objectionsTo(claims).objected.filter((c) => !c.contradicts);
+
+/**
+ * The judge rules on the People's objections (D25, D34). Every roll is the player's:
+ * - A claim that contradicts the record is sustained outright. No roll.
+ * - For the rest the defense answers once: withdraw them (each costs a point of argument score,
+ *   credibility kept), or stand by them on one roll of yours, d20 + Composure vs 12 + case
+ *   difficulty. Win and they stand; lose and each is sustained.
+ * A sustained claim costs 1 point of argument score (never below 2 on its own) and 1 credibility,
+ * which makes later motions harder and sours the jury.
  */
 export function challengeClaims(
   cf: CaseFile, pr: CaseProgress, career: Career,
-  claims: OutsideClaim[], score: number, rng: Rng = defaultRng,
-): { score: number; results: ClaimCheck[] } {
-  const results: ClaimCheck[] = [];
+  claims: OutsideClaim[], score: number, standBy: boolean, rng: Rng = defaultRng,
+): { score: number; results: ClaimCheck[]; dice?: DiceResult } {
+  const { objected, unchallenged } = objectionsTo(claims);
   let s = score;
-  // A real prosecutor picks their spots: the most damaging claims (contradictions first), at most
-  // MAX_OBJECTIONS of them. The rest go unchallenged and cost nothing (L29).
-  const ranked = [...claims.slice(0, 3)].sort((a, b) => Number(b.contradicts) - Number(a.contradicts));
-  for (const c of ranked.slice(MAX_OBJECTIONS)) results.push({ ...c, caught: false, challenged: false });
-  for (const c of ranked.slice(0, MAX_OBJECTIONS)) {
-    let caught = c.contradicts;
-    let dice: DiceResult | undefined;
-    if (!caught) {
-      dice = { ...check(`${cf.prosecutor.name} checks the record`, 10 + career.skills.composure,
-        [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng), against: true };
-      pr.log.push(dice);
-      caught = dice.success;
-    }
-    if (caught) { s = Math.max(Math.min(s, 2), s - 1); pr.credibility = (pr.credibility ?? 0) - 1; }
-    results.push({ ...c, caught, dice, challenged: true });
+  const lose = (credibility: boolean) => { s = Math.max(Math.min(s, 2), s - 1); if (credibility) pr.credibility = (pr.credibility ?? 0) - 1; };
+  const open = objected.filter((c) => !c.contradicts);
+  let dice: DiceResult | undefined;
+  if (open.length && standBy) {
+    dice = check(open.length > 1 ? "You stand by your claims" : "You stand by your claim", 12 + cf.difficulty,
+      [{ label: "Composure", value: career.skills.composure }], rng);
+    pr.log.push(dice);
   }
-  // Show challenged claims first, in the order they were raised.
-  results.sort((a, b) => Number(!!b.challenged) - Number(!!a.challenged));
-  return { score: s, results };
+  const results: ClaimCheck[] = objected.map((c) => {
+    if (c.contradicts) { lose(true); return { ...c, caught: true, challenged: true }; }
+    if (!standBy) { lose(false); return { ...c, caught: false, withdrawn: true, challenged: true }; }
+    const caught = !dice!.success;
+    if (caught) lose(true);
+    return { ...c, caught, challenged: true };
+  });
+  for (const c of unchallenged) results.push({ ...c, caught: false, challenged: false });
+  return { score: s, results, dice };
 }
 
 /**
- * Openings aren't objected to; instead, promises the defense never backs up come back in the
- * prosecution's closing ("Counsel promised you footage. Where is it?"). Each one the
- * prosecutor makes stick costs a point of jury mood.
+ * Openings aren't objected to; instead, promises the defense never backed up come back in the
+ * People's rebuttal ("Counsel promised you footage. Where is it?"), which the defense can't
+ * answer. The prosecutor presses at most MAX_OBJECTIONS of them; each costs a point of jury mood.
+ * No roll: the other side never rolls (D34).
  */
-export function brokenPromises(cf: CaseFile, pr: CaseProgress, career: Career, unkept: OutsideClaim[], rng: Rng = defaultRng): ClaimCheck[] {
-  const out: ClaimCheck[] = [];
-  for (const c of unkept.slice(0, 3)) {
-    const dice = { ...check(`${cf.prosecutor.name} reminds the jury`, 10 + career.skills.composure,
-      [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng), against: true };
-    pr.log.push(dice);
-    if (dice.success) pr.juryMood = clamp(pr.juryMood - 1, -2, 2);
-    out.push({ ...c, caught: dice.success, dice });
-  }
-  return out;
+export function brokenPromises(pr: CaseProgress, unkept: OutsideClaim[]): ClaimCheck[] {
+  return unkept.slice(0, 3).map((c, i) => {
+    const pressed = i < MAX_OBJECTIONS;
+    if (pressed) pr.juryMood = clamp(pr.juryMood - 1, -2, 2);
+    return { ...c, caught: pressed, challenged: pressed };
+  });
 }
 
 // ---------- plea ----------
@@ -598,7 +608,7 @@ export function prosecutionCross(cf: CaseFile, pr: CaseProgress, witnessId: stri
       { label: "Your preparation", value: prepared },
     ];
     if (needsSubpoena(cf, pr, witnessId)) mods.push({ label: "Here under subpoena", value: -2 });
-    dice = check(`${w.name} under cross`, IMPEACH_DC + cf.difficulty, mods, rng);
+    dice = check(`${w.name} holds up under cross`, IMPEACH_DC + cf.difficulty, mods, rng);
     pr.log.push(dice);
     impeached = !dice.success;
     if (impeached) {
