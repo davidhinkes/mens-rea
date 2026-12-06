@@ -31,8 +31,8 @@ match Notion.
 - D20 Law: real California law, simplified (Penal Code, Evidence Code, CALCRIM, key cases).
   Setting: San Pedro and the Port of Los Angeles, LA County Superior Court, LAPD Harbor
   Division, the LA County DA ("the People"). Money in dollars.
-- D21 Teaching: every scored argument gets a coach's critique: rubric checks, strengths,
-  weaknesses, one tip and a stronger version, plus what the score did to the roll.
+- D26 Commentary (replaces D21's coach): no hints before arguing; after each ruling or
+  verdict, commentary on what worked and what hurt, and the specific law that governed.
 
 ## Case lifecycle
 

@@ -152,7 +152,9 @@ export interface Score {
   /** Factual claims not backed by the case notes. Not penalized here: the prosecution may call them. */
   claims_outside_record: { claim: string; contradicts: boolean }[];
   /** Teaching feedback (the game doubles as a lesson in argument). */
-  strengths: string[]; weaknesses: string[]; tip: string; stronger_version: string;
+  strengths: string[]; weaknesses: string[];
+  /** After-the-fact legal commentary: the specific code sections and cases that governed. */
+  law_notes: string;
 }
 
 export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "closing" | "advice";
@@ -188,7 +190,7 @@ Scale: 1 = nonsense, off-topic or self-defeating (cannot win), 2 = weak (a real 
 ARGUMENT:
 """${argument.slice(0, 4000)}"""
 
-This is also a teaching game: the player wants to learn how to argue well. Coach them like a sharp, kind trial-advocacy instructor teaching a smart non-lawyer. Don't nag about missing citations; if a rule would help, mention it once by name as a tip. Be specific to what they actually wrote, quote short phrases of theirs where useful, and never invent facts that aren't on the board.
+The player reads your notes only AFTER the ruling, as commentary on what happened, like a legal analyst reviewing the record for a smart non-lawyer. Comment on what they did; don't coach or give advice for next time. Be specific to what they actually wrote, quote short phrases of theirs where useful, and never invent facts that aren't in the notes.
 
 Reply with only JSON:
 {"score": 1-5, "legal_basis": 0|1, "evidence_cited": [ids], "relevance": 0|1, "persuasion": 0|1,
@@ -196,9 +198,8 @@ Reply with only JSON:
  "claims_outside_record": [{"claim": "short paraphrase", "contradicts": true|false}],
  "note": "the one-sentence verdict on the argument, max 25 words",
  "strengths": ["1-2 specific things that worked, max 20 words each; empty if nothing did"],
- "weaknesses": ["1-3 specific problems, max 20 words each, e.g. a missing rule citation, an unsupported claim, the wrong audience"],
- "tip": "the single most useful change for next time, max 30 words",
- "stronger_version": "a better version of their argument in 2-4 sentences, in plain language a non-lawyer could say, using only facts from the case notes (a rule name may appear once)"}`;
+ "weaknesses": ["1-3 specific problems, max 20 words each, e.g. a weak link in the reasoning, a claim beyond the notes, the wrong audience"],
+ "law_notes": "2-3 sentences of legal commentary: which specific California code sections, CALCRIM instructions or cases actually governed this argument (e.g. Penal Code 211 and People v. Estes, Evidence Code 1103, Miranda/Seibert) and how they applied here. Only cite law from the list above."}`;
   try {
     const r = await agent.json<Score>(prompt, { tier: TIER.evaluator, effort: "low", mock: { role: "evaluator" } });
     const score = Math.max(1, Math.min(5, Math.round(Number(r.score) || 3)));
@@ -206,10 +207,10 @@ Reply with only JSON:
     const outside = Array.isArray(r.claims_outside_record) ? r.claims_outside_record.filter((c) => c && c.claim).slice(0, 3).map((c) => ({ claim: String(c.claim), contradicts: !!c.contradicts })) : [];
     return {
       ...r, score, evidence_cited: list(r.evidence_cited), unsupported_claims: [], claims_outside_record: outside, note: String(r.note ?? ""),
-      strengths: list(r.strengths), weaknesses: list(r.weaknesses), tip: String(r.tip ?? ""), stronger_version: String(r.stronger_version ?? ""),
+      strengths: list(r.strengths), weaknesses: list(r.weaknesses), law_notes: String(r.law_notes ?? ""),
     };
   } catch {
-    return { score: 3, legal_basis: 0, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "The scorer couldn't be reached, so this counts as an average argument.", claims_outside_record: [], strengths: [], weaknesses: [], tip: "", stronger_version: "" };
+    return { score: 3, legal_basis: 0, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "The scorer couldn't be reached, so this counts as an average argument.", claims_outside_record: [], strengths: [], weaknesses: [], law_notes: "" };
   }
 }
 

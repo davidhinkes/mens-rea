@@ -76,5 +76,6 @@ take 5–60 s, so use it only where judgment matters and show progress while it 
   interviews are testimony on the board, capped per witness.
 - Bluffing (D25): score arguments as made; claims outside the case notes go to
   `challengeClaims`, where the prosecution may catch them (cost: score and credibility).
-- Teaching game (D21): every scored argument gets a coach's critique (rubric checks, what
-  worked, what hurt it, a tip and a stronger version) and the critique is saved to Documents.
+- Commentary (D26, replaces the coach in D21): no hints before the player argues. After each
+  ruling or verdict, the player sees commentary: rubric checks, what worked, what hurt it, and
+  the specific California law that governed. Saved to Documents.

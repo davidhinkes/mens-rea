@@ -248,7 +248,7 @@ function discoveryView() {
 
 function investigateBox() {
   const c = cf(), p = pr!;
-  const ta = h("textarea", { rows: "3", placeholder: "e.g. Find out who else was working that night. Subpoena the store's security footage. Look into the guard's background.", "aria-label": "What do you want to investigate?" }) as HTMLTextAreaElement;
+  const ta = h("textarea", { rows: "3", placeholder: "What do you want to do?", "aria-label": "What do you want to investigate?" }) as HTMLTextAreaElement;
   const out = h("div");
   const go = h("button", null, "Do it") as HTMLButtonElement;
   go.addEventListener("click", async () => {
@@ -282,12 +282,11 @@ function motionsView() {
   const max = 3;
   const left = max - filed.length;
   return h("div", { class: "stack" },
-    h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions. Say it in your own words: what you want the court to do, why it's unfair or illegal, and the facts from your case notes that show it. You don't need to cite statutes.`),
-    h("p", { class: "muted small" }, "Things defense lawyers commonly ask for: throw out evidence the police got illegally, or a confession taken without reading someone their rights; drop a charge the evidence doesn't support; keep unfair evidence away from the jury, or let in evidence about a witness's past; punish the other side for lost or destroyed evidence. How hard your motion is depends on whether the law really supports it and whether your case notes back it up."),
+    h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions, in your own words. Plain English is fine.`),
     filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp" }, d.body.includes("GRANTED") ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
     left > 0
       ? h("div", { class: "frame stack" }, h("div", { class: "section-title", style: { margin: 0 } }, `File a motion (${left} left)`),
-        composer("Your Honor, we ask the court to... because... and the facts show...", "File the motion", async (text, out) => {
+        composer("Your motion", "File the motion", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `The clerk dockets your motion and ${c.judge.name} reads it`));
           const [mc, sc] = await Promise.all([
             classifyMotion(agent, c, p, text),
@@ -297,21 +296,22 @@ function motionsView() {
           const m = motionForClass(c, p, mc);
           const dc = motionDC(c, p, career!, m);
           out.replaceChildren(
-            h("div", { class: "frame" }, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name), h("div", { class: "meta" }, `${m.rule} · difficulty ${dc}${m.effects.length ? "" : " · no real remedy on these facts"}`)),
-            scorePanel(sc2, "motion"));
+            h("div", { class: "frame" }, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name), h("div", { class: "meta" }, `${m.rule} · difficulty ${dc}`)));
           const dice = fileMotion(c, p, career!, m, sc2.score);
           save();
-          await showDice(dice, sc.note);
+          await showDice(dice);
           const wait = h("p", { class: "thinking" }, "The prosecutor responds");
           out.append(wait);
           const nar = await narrateRuling(agent, c, m, text, dice.success);
           wait.remove();
           const effect = dice.success ? effectText(m) : "No change.";
-          addDoc(p, "motion", m.name, `${text}\n\n— Coach's notes —\n${critiqueText(sc2)}`);
+          addDoc(p, "motion", m.name, `${text}\n\n— Commentary —\n${critiqueText(sc2)}`);
           addDoc(p, "ruling", `Ruling: ${m.name}`, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`);
           save();
-          out.prepend(h("p", { class: "muted small" }, `Ruling entered: ${dice.success ? "granted" : "denied"}. ${effect}`));
-          out.append(h("button", { class: "small", onclick: () => rerender() }, "Back to motions"));
+          out.append(h("div", { class: "paper" }, h("span", { class: "stamp" }, dice.success ? "GRANTED" : "DENIED"), h("h3", null, "Ruling"),
+            h("div", { class: "typed" }, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`)),
+            commentaryPanel(sc2, "motion"),
+            h("button", { class: "small", onclick: () => rerender() }, "Back to motions"));
         }))
       : h("p", { class: "muted" }, "You've used all your pretrial motions."),
     next("Done with motions: hear the prosecution's offer", "plea"));
@@ -376,15 +376,16 @@ function critiqueText(sc: Checked) {
     sc.challenges?.length ? `Off the record: ${sc.challenges.map((x) => `"${x.claim}" (${x.caught ? "called out" : "slipped past"})`).join("; ")}` : "",
     sc.strengths.length ? `Worked: ${sc.strengths.join(" ")}` : "",
     sc.weaknesses.length ? `Hurt it: ${sc.weaknesses.join(" ")}` : "",
-    sc.tip ? `Tip: ${sc.tip}` : ""].filter(Boolean).join("\n");
+    sc.law_notes ? `The law: ${sc.law_notes}` : ""].filter(Boolean).join("\n");
 }
 
-function scorePanel(sc: Checked, kind: ArgumentKind) {
+function commentaryPanel(sc: Checked, kind: ArgumentKind) {
   const check = (ok: boolean, label: string, detail?: string) =>
     h("div", { class: `crit ${ok ? "ok" : "no"}` }, h("span", { class: "mark", "aria-hidden": "true" }, ok ? "✓" : "✗"), h("span", null, label, detail ? h("span", { class: "muted" }, ` · ${detail}`) : null));
   const board = boardItems(cf(), pr!);
   const cited = sc.evidence_cited.map((id) => board.find((b) => b.id === id)?.title ?? id);
   return h("div", { class: "frame coach stack" },
+    h("div", { class: "section-title", style: { margin: 0 } }, "Commentary"),
     h("div", { class: "score" },
       h("div", { class: "big" }, `${sc.score}/5`),
       h("div", null, h("div", { class: "phase-name" }, SCORE_WORDS[sc.score] ?? ""), h("p", { class: "small", style: { margin: 0 } }, sc.note))),
@@ -400,8 +401,7 @@ function scorePanel(sc: Checked, kind: ArgumentKind) {
       sc.original !== undefined && sc.original !== sc.score ? h("p", { class: "small muted", style: { margin: "4px 0 0" } }, `Caught bluffs cost you: score ${sc.original} → ${sc.score}, and the court trusts you less.`) : null) : null,
     sc.strengths.length ? h("div", null, h("div", { class: "coach-h good" }, "What worked"), h("ul", null, sc.strengths.map((x) => h("li", null, x)))) : null,
     sc.weaknesses.length ? h("div", null, h("div", { class: "coach-h bad" }, "What hurt it"), h("ul", null, sc.weaknesses.map((x) => h("li", null, x)))) : null,
-    sc.tip ? h("div", { class: "tip" }, h("div", { class: "coach-h" }, "Coach's tip"), h("p", { style: { margin: 0 } }, sc.tip)) : null,
-    sc.stronger_version ? h("details", null, h("summary", null, "Hear a stronger version"), h("p", { class: "stronger" }, sc.stronger_version)) : null,
+    sc.law_notes ? h("div", { class: "tip" }, h("div", { class: "coach-h" }, "The law here"), h("p", { style: { margin: 0 } }, sc.law_notes)) : null,
     h("details", { class: "small muted" }, h("summary", null, "How scoring works"),
       h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against your case notes and California law. It checks four things: is your reasoning sound (plain English is fine, no citations needed), is it backed by things in your case notes, does it address the real issue, and is it persuasive for this audience? You can bluff: claims beyond your notes aren't scored down, but the prosecution may call them out, which costs you points and credibility with the court."),
       h("p", null, "1 Nonsense (can't win) · 2 Weak (−5) · 3 Adequate (0) · 4 Strong (+4) · 5 Excellent (+7). The number is added to the d20 roll, so a strong argument usually wins and a weak one usually loses; the die decides close calls.")));
@@ -427,14 +427,14 @@ function pleaView() {
     h("div", { class: "paper" }, h("span", { class: "stamp" }, "OFFER"), h("h3", null, "The People's offer"), h("div", { class: "typed" }, offer.body)),
     !p.pleaCountered
       ? h("details", { class: "frame" }, h("summary", { class: "sc", style: { cursor: "pointer", color: "var(--brass)" } }, "Counter the offer (once)"),
-        composer("Tell the prosecutor why this deal is too steep. Point to the weak spots in their case.", "Make the counteroffer", async (text, out) => {
+        composer("Your counteroffer", "Make the counteroffer", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `${c.prosecutor.name} considers it`));
           const sc = await checkBluffs(await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text), "counter");
-          out.replaceChildren(scorePanel(sc, "counter"));
-          addDoc(p, "note", "Your counteroffer", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
+          addDoc(p, "note", "Your counteroffer", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
           const dice = counterPlea(c, p, career!, sc.score);
           save();
           await showDice(dice, dice.success ? "The prosecutor sweetens the deal." : "The prosecutor holds firm.");
+          out.replaceChildren(commentaryPanel(sc, "counter"));
           out.append(h("button", { class: "small", onclick: () => rerender() }, dice.success ? "See the new offer" : "Back to the offer"));
         }))
       : h("p", { class: "muted small" }, p.offerImproved ? "Your counter moved the prosecutor." : "The prosecutor wouldn't budge on your counter."),
@@ -471,13 +471,13 @@ function trialView() {
     return h("div", { class: "stack" },
       h("p", null, `Courtroom 3, ${c.judge.name} presiding. Twelve tired Los Angeles County jurors in the box. ${c.prosecutor.name} has opened for the prosecution.`),
       h("div", { class: "section-title" }, "Your opening statement"),
-      composer("Tell the jury the story they'll hear. Juries want a story, not citations.", "Deliver the opening", async (text, out) => {
+      composer("Your opening statement", "Deliver the opening", async (text, out) => {
         out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
         const sc = await checkBluffs(await evaluate(agent, c, p, "opening", "Defense opening statement to the jury", text), "opening");
         scoreOpening(p, sc.score);
-        addDoc(p, "note", "Defense opening statement", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
+        addDoc(p, "note", "Defense opening statement", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
         p.trialStep = "cross"; save();
-        out.replaceChildren(h("p", { class: "muted" }, sc.score >= 4 ? "The jury leans in." : sc.score <= 2 ? "A juror checks the clock." : "The jury takes it in."), scorePanel(sc, "opening"),
+        out.replaceChildren(h("p", { class: "muted" }, sc.score >= 4 ? "The jury leans in." : sc.score <= 2 ? "A juror checks the clock." : "The jury takes it in."), commentaryPanel(sc, "opening"),
           h("button", { class: "wide", onclick: () => { rerender(); window.scrollTo(0, 0); } }, "The People call their witnesses"));
       }));
   }
@@ -494,15 +494,15 @@ function trialView() {
   return h("div", { class: "stack" },
     h("p", null, "Last word before the jury retires. This argument counts double."),
     h("div", { class: "section-title" }, "Closing argument"),
-    composer("Bring it home. Remind them of reasonable doubt and what came out in court.", "Deliver the closing", async (text, out) => {
+    composer("Your closing argument", "Deliver the closing", async (text, out) => {
       out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
       const sc = await checkBluffs(await evaluate(agent, c, p, "closing", "Defense closing argument to the jury", text), "closing");
       scoreClosing(p, sc.score);
-      addDoc(p, "note", "Defense closing argument", `${text}\n\n— Coach's notes —\n${critiqueText(sc)}`);
+      addDoc(p, "note", "Defense closing argument", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
+      p.closingReview = sc;
       save();
-      const go = h("button", { class: "wide blood" }, "The jury retires") as HTMLButtonElement;
-      out.replaceChildren(scorePanel(sc, "closing"), go);
-      await new Promise<void>((r) => go.addEventListener("click", () => { go.disabled = true; r(); }));
+      out.replaceChildren(h("p", { class: "thinking" }, "The jury retires to deliberate"));
+      await new Promise((r) => setTimeout(r, 1200));
       const { dice, result } = rollVerdict(c, p, career!);
       save();
       await showDice(dice, `The jury returns: ${outcomeLabel(result.outcome).toLowerCase()}.`);
@@ -527,7 +527,8 @@ function verdictView() {
     h("div", { class: "frame" },
       h("div", { class: "row" }, h("span", null, "Outcome bonus"), h("span", { class: "spacer" }), h("b", null, dollars(r.fee))),
       h("div", { class: "row" }, h("span", null, "Reputation"), h("span", { class: "spacer" }), h("b", null, `${r.rep >= 0 ? "+" : ""}${r.rep}`)),
-      h("div", { class: "row" }, h("span", null, "prosecution's case at the end"), h("span", { class: "spacer" }), h("b", null, `${caseStrength(c, p)} (started ${startingStrength(c)})`))),
+      h("div", { class: "row" }, h("span", null, "Prosecution's case at the end"), h("span", { class: "spacer" }), h("b", null, `${caseStrength(c, p)} (started ${startingStrength(c)})`))),
+    p.closingReview ? commentaryPanel(p.closingReview as Checked, "closing") : null,
     h("p", { class: "muted small" }, won ? "Not every win is a walk-out. This one counts." : "Some files close badly. The city doesn't care, and tomorrow there'll be another."),
     h("button", { onclick: () => { closeCase(c, p, career!); save(); pr = null; screen = "office"; rerender(); } }, "Close the file"));
 }
@@ -563,7 +564,7 @@ function openConversation(conv: Conversation) {
   const host = document.getElementById("overlay")!;
   const lines = h("div", { class: "lines", "aria-live": "polite" });
   const quick = h("div", { class: "quick" });
-  const ta = h("textarea", { rows: "2", placeholder: inCourt ? "Ask your question (leading questions are fine on cross)" : `Say something to ${ch.name.split(" ")[0]}`, "aria-label": "Your line" }) as HTMLTextAreaElement;
+  const ta = h("textarea", { rows: "2", placeholder: inCourt ? "Your question" : `Say something to ${ch.name.split(" ")[0]}`, "aria-label": "Your line" }) as HTMLTextAreaElement;
   const send = h("button", { class: "small" }, inCourt ? "Ask" : "Say it") as HTMLButtonElement;
   const qLeft = h("span", { class: "muted small" });
   const att = h("span", { class: "meta" });
@@ -590,12 +591,12 @@ function openConversation(conv: Conversation) {
       const asked = conv.lines.filter((l) => l.speaker.kind === "player" || l.speaker.kind === "character")
         .map((l) => `${l.speaker.kind === "player" ? "DEFENSE" : "WITNESS"}: ${l.text}`).join("\n");
       if (asked) {
-        toast("Your coach is reviewing the cross-examination...", 6000);
+        toast("The jury takes in the cross-examination...", 6000);
         const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, asked), "cross");
         scoreCross(p, sc.score);
-        addDoc(p, "note", `Cross-examination of ${ch.name}`, `${asked}\n\n— Coach's notes —\n${critiqueText(sc)}`);
+        addDoc(p, "note", `Cross-examination of ${ch.name}`, `${asked}\n\n— Commentary —\n${critiqueText(sc)}`);
         save(); rerender();
-        sheet(h("h2", null, `Your cross of ${ch.name}`), scorePanel(sc, "cross"));
+        sheet(h("h2", null, `Your cross of ${ch.name}`), commentaryPanel(sc, "cross"));
         return;
       }
     }
