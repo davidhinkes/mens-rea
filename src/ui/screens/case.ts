@@ -2,7 +2,6 @@
 import { applyInvestigation, caseStrength, knownCharacters, setPhase } from "../../engine/game";
 import { PHASES, type CaseProgress } from "../../engine/types";
 import { investigate } from "../../harness/director";
-import { micButton, stopListening } from "../voice";
 import { h, portrait, showDice, toast } from "../kit";
 import { rerender, go, agent, career, pr, cf, client, attitudeWord, dollars, agentErrorText } from "../state";
 import { save } from "../flow";
@@ -89,7 +88,6 @@ export function investigateBox() {
   const out = h("div");
   const go = h("button", null, "Do it") as HTMLButtonElement;
   go.addEventListener("click", async () => {
-    stopListening();
     const ask = ta.value.trim();
     if (ask.length < 8) { toast("Say what you want done."); ta.focus(); return; }
     if (p.blocksLeft <= 0) { toast("You're out of time before trial."); return; }
@@ -109,5 +107,5 @@ export function investigateBox() {
       go.disabled = false; ta.disabled = false;
     }
   });
-  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, micButton(ta), h("span", { class: "spacer" }), go), out);
+  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("span", { class: "spacer" }), go), out);
 }

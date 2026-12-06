@@ -146,11 +146,3 @@ describe("L29: quoted claims read naturally mid-sentence", () => {
   });
 });
 
-describe("D33: spoken words join what was typed", () => {
-  it("one space between, capitalized when starting fresh, nothing lost", async () => {
-    const { joinSpoken } = await import("../src/ui/voice");
-    expect(joinSpoken("", "the guard grabbed her first")).toBe("The guard grabbed her first");
-    expect(joinSpoken("Ruth,  ", " tell me about the door")).toBe("Ruth, tell me about the door");
-    expect(joinSpoken("Typed.", "")).toBe("Typed.");
-  });
-});

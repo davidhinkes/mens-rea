@@ -7,20 +7,18 @@ import { career, pr, cf, agentErrorText } from "./state";
 import { save } from "./flow";
 import { openBoard } from "./sheets";
 import { objectionLines } from "./words";
-import { micButton, stopListening } from "./voice";
 
 export function composer(placeholder: string, submitLabel: string, run: (text: string, out: HTMLElement) => Promise<void>) {
   const ta = h("textarea", { placeholder, "aria-label": placeholder }) as HTMLTextAreaElement;
   const out = h("div");
   const btn = h("button", null, submitLabel) as HTMLButtonElement;
   btn.addEventListener("click", async () => {
-    stopListening();
     const text = ta.value.trim();
     if (text.length < 15) { toast("Say a bit more than that."); ta.focus(); return; }
     btn.disabled = true; ta.disabled = true;
     try { await run(text, out); } catch (e) { out.replaceChildren(h("p", { class: "muted" }, agentErrorText(e))); btn.disabled = false; ta.disabled = false; }
   });
-  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("button", { class: "ghost small", onclick: openBoard }, "Check notes"), micButton(ta), h("span", { class: "spacer" }), btn), out);
+  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("button", { class: "ghost small", onclick: openBoard }, "Check notes"), h("span", { class: "spacer" }), btn), out);
 }
 
 export const SCORE_WORDS = ["", "Nonsense", "Weak", "Adequate", "Strong", "Excellent"];

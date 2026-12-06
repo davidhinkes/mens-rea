@@ -4,7 +4,6 @@ import { SKILL_INFO } from "../engine/rules";
 import { SKILLS, type Review, type CaseFile, type Conversation, type Line, type Skill } from "../engine/types";
 import { characterTurn, summarizeTalk, cleanReply, evaluate, innerVoice, isLeading, peopleCross, peopleDirect, type Exchange } from "../harness/director";
 import { diceLine, h, portrait, richText, showDice, toast } from "./kit";
-import { micButton, stopListening } from "./voice";
 import { rerender, agent, career, pr, cf, attitudeWord, agentErrorText } from "./state";
 import { save } from "./flow";
 import { signed, checkBluffs, critiqueText, commentaryPanel } from "./argue";
@@ -76,7 +75,6 @@ export function openConversation(conv: Conversation) {
   let busy = false;
   const close = async () => {
     if (busy) return;
-    stopListening();
     host.innerHTML = "";
     const asked = conv.lines.some((l) => l.speaker.kind === "player");
     if (onCross && asked && !p.crossDone.includes(ch.id)) {
@@ -102,7 +100,6 @@ export function openConversation(conv: Conversation) {
   };
 
   const say = async (textIn?: string) => {
-    stopListening();
     const text = (textIn ?? ta.value).trim();
     if (!text || busy || finished()) return;
     if (inCourt && (conv.questionsLeft ?? 0) <= 0) return;
@@ -184,7 +181,7 @@ export function openConversation(conv: Conversation) {
   host.appendChild(h("div", { class: "convo", role: "dialog", "aria-label": `${inCourt ? "On the stand" : "Talking to"}: ${ch.name}` },
     h("div", { class: "convo-head" }, portrait(ch.portraitSeed, ch.name), h("div", null, h("b", null, ch.name), att, h("div", null, qLeft)), leave),
     lines,
-    h("div", { class: "composer" }, quick, ta, h("div", { class: "row" }, showBtn, micButton(ta), h("span", { class: "spacer" }), send))));
+    h("div", { class: "composer" }, quick, ta, h("div", { class: "row" }, showBtn, h("span", { class: "spacer" }), send))));
   const before = inCourt ? [] : earlierTalks(p, ch.id, conv.id);
   if (before.length) {
     lines.append(h("details", { class: "earlier" },

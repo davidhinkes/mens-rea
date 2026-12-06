@@ -217,7 +217,3 @@ body:has(.convo) #toasts { bottom: auto; top: calc(var(--safe-t) + 110px); }
 .assess .vs { font: italic 18px var(--display); color: var(--brass); }
 .assess .need { font: 16px var(--type); color: var(--brass); text-align: center; border-top: 1px solid var(--line); padding-top: 10px; }
 
-/* Voice input (D33): the mic button pulses while it listens. */
-.mic.listening { color: var(--blood-hi); border-color: var(--blood-hi); animation: mic-pulse 1.2s ease-in-out infinite; }
-@keyframes mic-pulse { 50% { box-shadow: 0 0 0 4px rgba(176, 52, 46, .25); } }
-@media (prefers-reduced-motion: reduce) { .mic.listening { animation: none; } }

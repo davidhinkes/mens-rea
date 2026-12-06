@@ -409,6 +409,9 @@ recognizer. Chrome, Firefox, Edge and the Google app on iPhone expose the API, b
 attempt fails. The Speak button is now hidden in those browsers (`blockedIOSBrowser`); the
 keyboard's mic still works there.
 
+**Later:** the Speak button was removed altogether (D33). The keyboard's mic covers every
+browser, so there is nothing of our own to break.
+
 Checked with stand-in recognizers in a browser that behave like iPhone Safari and like a
 blocked in-app browser. Rule: a real-device check is the only proof here; ask the player
 which browser they're in.
