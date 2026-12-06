@@ -19,7 +19,13 @@ const Ctor = (): RecognitionCtor | undefined =>
   (globalThis as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor }).SpeechRecognition
   ?? (globalThis as unknown as { webkitSpeechRecognition?: RecognitionCtor }).webkitSpeechRecognition;
 
-export const voiceSupported = () => !!Ctor();
+/**
+ * iPhone browsers other than Safari (Chrome, Firefox, Edge, the Google app) expose the API but
+ * Apple doesn't let them use its recognizer, so every attempt fails (L30). Don't offer it there.
+ */
+const blockedIOSBrowser = () => /iP(hone|ad|od)/.test(navigator.userAgent) && /CriOS|FxiOS|EdgiOS|GSA\//.test(navigator.userAgent);
+
+export const voiceSupported = () => !!Ctor() && !blockedIOSBrowser();
 
 let active: { stop: () => void } | null = null; // one microphone at a time
 
@@ -44,7 +50,7 @@ const ERRORS: Record<string, string> = {
 /** A "Speak" button for `ta`, or null where the browser can't recognize speech. */
 export function micButton(ta: HTMLTextAreaElement): HTMLButtonElement | null {
   const R = Ctor();
-  if (!R) return null;
+  if (!R || blockedIOSBrowser()) return null;
   const btn = h("button", { class: "ghost small mic", type: "button", "aria-pressed": "false", title: "Speak instead of typing" }, "Speak") as HTMLButtonElement;
   let rec: Recognition | null = null;
   let wanted = false;        // the player wants to keep talking until they tap Stop

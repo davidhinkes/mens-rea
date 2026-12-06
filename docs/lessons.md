@@ -404,6 +404,11 @@ Tests: `tests/guards.test.ts` "L29".
   session that ends with nothing heard says so.
 - The box shows "Listening... talk now", and after 5 silent seconds a hint appears.
 
+**Confirmed cause (David's phone): Chrome on iPhone.** Apple lets only Safari use its speech
+recognizer. Chrome, Firefox, Edge and the Google app on iPhone expose the API, but every
+attempt fails. The Speak button is now hidden in those browsers (`blockedIOSBrowser`); the
+keyboard's mic still works there.
+
 Checked with stand-in recognizers in a browser that behave like iPhone Safari and like a
 blocked in-app browser. Rule: a real-device check is the only proof here; ask the player
 which browser they're in.
