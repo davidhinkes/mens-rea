@@ -160,6 +160,8 @@ export interface Conversation {
   context: "intake" | "interview" | "cross" | "direct"; // cross: a People's witness; direct: a defense witness
   lines: Line[];
   questionsLeft?: number;       // cross-examination budget
+  summary?: string;             // the character's memory of this talk, for later visits (D32)
+  filedLines?: number;          // lines already written to Documents
 }
 
 export interface CaseProgress {

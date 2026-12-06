@@ -37,6 +37,7 @@ the rule a reviewer would need to catch it next time.
 | L24 | Two saves of one key shared a temp file | test (server) |
 | L25 | Verdict epilogue could be written twice | rule |
 | L26 | One tap replaced a saved career | rule |
+| L27 | Toasts covered the reply box in conversations | CSS + playthrough |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -317,3 +318,9 @@ to `followUp()` instead.
 "Start a new career" on the title screen went straight to character creation, and creating a
 character overwrote the saved career with no warning. It now takes a second tap that names
 whose career will be replaced.
+
+## L27. Toasts covered the reply box in conversations (Dec 2026)
+
+Toasts were moved to the bottom (L5), but a full-screen conversation keeps its reply box at
+the bottom, so a "New finding" toast sat on top of it. While a conversation is open, toasts
+now show under its header. Seen in `scripts/playthrough.py` screenshot `06c-again.png`.

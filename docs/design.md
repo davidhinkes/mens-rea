@@ -79,6 +79,7 @@ case**. That number sets the plea offers you get and your odds with the jury.
 | D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
 | D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
 | D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D32 | Talks are remembered | Coming back to someone shows your earlier talks with them (collapsed) and a greeting that fits how they feel about you. Each talk is filed to Documents when you leave, and a short summary becomes the character's memory of it for later visits, alongside the last lines word for word | Investigation is a relationship; nobody should forget you between visits |
 | D31 | One roll per motion | A motion runs as one hearing: the People respond (caught bluffs shown inline), the bar, your argument and the number needed are shown, and the judge rules on a single d20 with no Roll button | One clear moment of suspense instead of two (L6) |
 
 ## 1.4 Setting and characters
@@ -165,6 +166,10 @@ flowchart TD
   them, or by a skill check rolled once per conversation. When a witness says something
   specific and usable, it goes on the record (`record_statement`) as an attributed
   statement: citable testimony, not ground truth. A witness can give at most 6.
+- **Coming back** (D32). Each interview is a new visit (and costs a day), but nothing is
+  forgotten: your earlier talks with that person show above the new one, they greet you
+  according to their attitude, and they remember earlier talks through short summaries
+  written when you left. Every talk's transcript is filed to Documents.
 - **Case notes** (the Notes tab) hold everything you can back up: the People's evidence (with
   how much each piece hurts you), your findings, and witness statements.
 
@@ -447,9 +452,11 @@ Each character call is built from layers, ordered from stable to volatile:
    - what the character may say freely
    - topics they guard, which may only come out through `reveal_fact`
    - what the lawyer has shown them
-6. **Recent transcript,** including any earlier conversations with this character and the
-   People's direct.
-7. **The player's new line.**
+6. **Memory of earlier talks** (D32): a 2–3 sentence summary of each earlier talk, written
+   when the lawyer left (words only; facts still come only from the engine).
+7. **Recent transcript:** the last lines of earlier talks and of this one, including the
+   People's direct on the stand.
+8. **The player's new line.**
 
 ### 2.3.3 Agent loop
 

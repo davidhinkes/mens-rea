@@ -131,6 +131,10 @@ textarea::placeholder, input::placeholder { color: #6f6858; font-style: italic; 
 .line .txt em { color: var(--muted); }
 .line.counsel .who { color: var(--blood-hi); }
 .line.counsel .txt { color: #d9cdb8; }
+.earlier { border: 1px dashed var(--line); padding: 8px 10px; }
+.earlier summary { cursor: pointer; color: var(--brass); font: 600 15px var(--sc); letter-spacing: .06em; }
+.earlier-talk { display: grid; gap: 12px; margin-top: 12px; opacity: .8; }
+.earlier-talk .section-title { margin: 4px 0 0; }
 .lines.static { overflow: visible; padding: 0; }
 .effect-line { font: 14px var(--type); color: var(--paper2); }
 .line.voice { border-left: 2px solid currentColor; padding-left: 12px; font-style: italic; }
@@ -180,6 +184,8 @@ textarea::placeholder, input::placeholder { color: #6f6858; font-style: italic; 
 .verdict-word.ok { color: var(--good); } .verdict-word.no { color: var(--blood-hi); }
 
 #toasts { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 72px); transform: translateX(-50%); z-index: 45; display: grid; gap: 8px; width: min(560px, 92vw); pointer-events: none; }
+/* In a full-screen conversation the composer owns the bottom: toasts go under the header (L5). */
+body:has(.convo) #toasts { bottom: auto; top: calc(var(--safe-t) + 110px); }
 .toast { z-index: 45; background: var(--paper); color: var(--paper-ink); font: 15px var(--type); padding: 10px 16px; max-width: 90vw; box-shadow: 0 8px 24px rgba(0,0,0,.5); animation: fade .2s; }
 .thinking { font-style: italic; color: var(--muted); }
 .thinking::after { content: "…"; animation: blink 1.2s steps(2) infinite; }

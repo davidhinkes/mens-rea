@@ -2,7 +2,7 @@
 // tools to character agents, and turns model output back into engine actions.
 // See docs/design.md "Harness". The engine stays the source of truth.
 import {
-  addLine, adjustAttitude, admitFact, boardItems, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
+  addLine, adjustAttitude, admitFact, boardItems, earlierTalks, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
   prosecutionFileText, recordStatement, tryReveal,
   type CrossPlan, type InvestigationDecision, type MotionClass,
 } from "../engine/game";
@@ -56,6 +56,7 @@ export async function characterTurn(
   const guarded = known.filter((f) => !avail.includes(f));
   const shown = (pr.shown[ch.id] ?? []).map((id) => boardItems(cf, pr).find((b) => b.id === id)).filter(Boolean);
   const backstory = BACKSTORIES[career.backstory];
+  const memory = earlierTalks(pr, ch.id, conv.id).map((c) => c.summary).filter((x): x is string => !!x);
 
   const card = [
     `You are playing ${ch.name}, ${ch.role}${ch.age ? `, age ${ch.age}` : ""}, in the game Mens Rea. Stay in character. Never mention being an AI, a game, tools, ids or facts lists.`,
@@ -79,6 +80,7 @@ export async function characterTurn(
       ? `THINGS YOU KNOW BUT GUARD (you don't volunteer these). If the lawyer presses on one of these topics with a real question, call reveal_fact with its id to see whether you open up; follow what the tool says:\n${guarded.map((f) => `- id ${f.id}: about ${f.topic}`).join("\n")}`
       : "",
     shown.length ? `The lawyer has shown you: ${shown.map((s) => `${s!.title} (${s!.text})`).join("; ")}.` : "",
+    memory.length ? `YOUR EARLIER TALKS WITH THIS LAWYER (what you remember; stay consistent with it):\n${memory.map((m, i) => `- Talk ${i + 1}: ${m}`).join("\n")}` : "",
     `RULES:
 - Order: call reveal_fact or adjust_attitude first if you need them, then write your reply once. If you call record_statement or offer_choices after replying, don't add more words or repeat yourself.
 - Reply with spoken words only, under ${inCourt ? 60 : 90} words. You may add one short action in *asterisks*.
@@ -228,6 +230,20 @@ Reply with only JSON:
   } catch {
     return { score: 3, legal_basis: 0, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], note: "The scorer couldn't be reached, so this counts as an average argument.", claims_outside_record: [], strengths: [], weaknesses: [], law_notes: "" };
   }
+}
+
+// ---------- memory of earlier talks (D32) ----------
+
+/** A short memory of one talk, written when the lawyer leaves. Words only: facts still come from the engine. */
+export async function summarizeTalk(agent: Agent, cf: CaseFile, career: Career, conv: Conversation): Promise<string> {
+  const ch = cf.characters.find((c) => c.id === conv.characterId)!;
+  const transcript = conv.lines.map((l) => l.speaker.kind === "player" ? `${career.name}: ${l.text}`
+    : l.speaker.kind === "character" ? `${ch.name}: ${l.text}` : "").filter(Boolean).join("\n");
+  const prompt = `Summarize this conversation between defense lawyer ${career.name} and ${ch.name} (${ch.role}) in 2 or 3 short sentences, as ${ch.name}'s memory of it: what the lawyer asked or pushed on, what ${ch.name} said and what they refused to say, and how it ended (the mood). Only what's in the transcript; add nothing.
+TRANSCRIPT:
+${transcript.slice(-6000)}`;
+  try { return (await agent.text(prompt, { tier: TIER.narration, mock: { role: "narration" } })).trim().slice(0, 600); }
+  catch { return ""; }
 }
 
 // ---------- trial: the People's examinations ----------

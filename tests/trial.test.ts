@@ -107,3 +107,31 @@ describe("L4: scorers report exactly what they applied", () => {
     expect(pr.testimony?.teo.shift).toBe(-3);
   });
 });
+
+describe("D32: talks are remembered", () => {
+  it("earlier talks are the ones that went somewhere, oldest first, not counting the stand", async () => {
+    const { earlierTalks } = await import("../src/engine/game");
+    const { pr } = setup();
+    pr.contacts = ["teo"];
+    interview(pr, "teo");
+    const empty = startConversation(vance, pr, "teo", "interview"); // opened and left without a word
+    interview(pr, "teo");
+    const now = startConversation(vance, pr, "teo", "interview");
+    startConversation(vance, pr, "teo", "direct");
+    if (typeof now === "string" || typeof empty === "string") throw new Error();
+    const got = earlierTalks(pr, "teo", now.id);
+    expect(got).toHaveLength(2);
+    expect(got.every((c) => c.context === "interview" && c.id !== empty.id)).toBe(true);
+  });
+  it("each line is filed to Documents once", async () => {
+    const { takeUnfiled } = await import("../src/engine/game");
+    const { pr } = setup();
+    const conv = startConversation(vance, pr, "ruth", "intake");
+    if (typeof conv === "string") throw new Error(conv);
+    addLine(conv, { kind: "player" }, "Hello."); addLine(conv, { kind: "character", id: "ruth" }, "Hi.");
+    expect(takeUnfiled(conv)).toHaveLength(2);
+    expect(takeUnfiled(conv)).toHaveLength(0);
+    addLine(conv, { kind: "player" }, "One more thing.");
+    expect(takeUnfiled(conv).map((l) => l.text)).toEqual(["One more thing."]);
+  });
+});

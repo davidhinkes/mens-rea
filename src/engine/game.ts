@@ -220,6 +220,19 @@ export function addLine(conv: Conversation, speaker: Line["speaker"], text: stri
   conv.lines.push({ speaker, text, at: now() });
 }
 
+/** Earlier talks with a character off the stand (intake and interviews) that went anywhere, oldest first. */
+export function earlierTalks(pr: CaseProgress, charId: string, exceptId?: string): Conversation[] {
+  return pr.conversations.filter((c) => c.characterId === charId && c.id !== exceptId
+    && (c.context === "intake" || c.context === "interview") && c.lines.some((l) => l.speaker.kind === "player"));
+}
+
+/** Lines of a talk not yet written to Documents. Marks them written, so each line is filed once (D32). */
+export function takeUnfiled(conv: Conversation): Line[] {
+  const lines = conv.lines.slice(conv.filedLines ?? 0);
+  conv.filedLines = conv.lines.length;
+  return lines;
+}
+
 export function priorLines(pr: CaseProgress, charId: string, exceptId?: string): Line[] {
   return pr.conversations.filter((c) => c.characterId === charId && c.id !== exceptId).flatMap((c) => c.lines);
 }

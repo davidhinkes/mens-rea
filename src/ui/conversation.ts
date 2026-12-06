@@ -1,8 +1,8 @@
 // Conversations: interviews, and both sides' examinations on the stand (D29, D30).
-import { addDoc, addLine, scoreCross, scoreDirect, showToCharacter, startConversation, needsSubpoena, prosecutionCross } from "../engine/game";
+import { addDoc, addLine, earlierTalks, takeUnfiled, scoreCross, scoreDirect, showToCharacter, startConversation, needsSubpoena, prosecutionCross } from "../engine/game";
 import { SKILL_INFO } from "../engine/rules";
 import { SKILLS, type Review, type CaseFile, type Conversation, type Line, type Skill } from "../engine/types";
-import { characterTurn, cleanReply, evaluate, innerVoice, isLeading, peopleCross, peopleDirect, type Exchange } from "../harness/director";
+import { characterTurn, summarizeTalk, cleanReply, evaluate, innerVoice, isLeading, peopleCross, peopleDirect, type Exchange } from "../harness/director";
 import { diceLine, h, portrait, richText, showDice, toast } from "./kit";
 import { rerender, agent, career, pr, cf, attitudeWord, agentErrorText } from "./state";
 import { save } from "./flow";
@@ -94,6 +94,7 @@ export function openConversation(conv: Conversation) {
       await finishTestimony(conv);
       return;
     }
+    if (!inCourt) fileTalk(conv);
     save(); rerender();
   };
 
@@ -180,6 +181,14 @@ export function openConversation(conv: Conversation) {
     h("div", { class: "convo-head" }, portrait(ch.portraitSeed, ch.name), h("div", null, h("b", null, ch.name), att, h("div", null, qLeft)), leave),
     lines,
     h("div", { class: "composer" }, quick, ta, h("div", { class: "row" }, showBtn, h("span", { class: "spacer" }), send))));
+  const before = inCourt ? [] : earlierTalks(p, ch.id, conv.id);
+  if (before.length) {
+    lines.append(h("details", { class: "earlier" },
+      h("summary", null, `Earlier conversations with ${ch.name.split(" ")[0]} (${before.length})`),
+      before.map((t, i) => h("div", { class: "earlier-talk" },
+        h("div", { class: "section-title" }, `${t.context === "intake" ? "Intake" : "Interview"} ${i + 1}`),
+        t.lines.filter((l) => l.speaker.kind !== "voice").map((l) => lineEl(c, l))))));
+  }
   conv.lines.forEach((l) => lines.append(lineEl(c, l)));
   updateHead();
   if (finished() || (inCourt && (conv.questionsLeft ?? 0) <= 0)) { lock(); if (!finished()) afterQuestion(); }
@@ -206,10 +215,36 @@ export function openConversation(conv: Conversation) {
         busy = false; ta.disabled = false; send.disabled = false; showBtn.disabled = false;
       });
     } else {
-      sys(conv.context === "intake" ? `${ch.name} sits across your desk, coat still wet from the rain.` : `You find ${ch.name}. They don't look thrilled to see you.`);
+      sys(conv.context === "intake" ? `${ch.name} sits across your desk, coat still wet from the rain.` : greeting(ch.name, p.attitudes[ch.id] ?? 0, before.length > 0));
     }
   }
   scroll();
+}
+
+/** How someone greets the lawyer, by how they feel about them and whether they've met before. */
+function greeting(name: string, attitude: number, met: boolean) {
+  const first = name.split(" ")[0];
+  if (!met) return attitude < 0 ? `You find ${name}. They don't look thrilled to see you.`
+    : attitude > 0 ? `You find ${name}. They seem willing to talk.` : `You find ${name}. They wait to hear what you want.`;
+  return attitude <= -2 ? `${first} sees you coming and doesn't bother hiding it: you again.`
+    : attitude < 0 ? `${first} remembers you, and it shows. Guarded.`
+    : attitude === 0 ? `${first} recognizes you. Same as last time: careful, but listening.`
+    : attitude === 1 ? `${first} recognizes you and nods. A little easier than before.`
+    : `${first} looks glad to see you again.`;
+}
+
+/**
+ * Leaving an interview: file the new part of the transcript to Documents, then write the
+ * character's memory of the talk for next time (D32). Runs from the leave handler, not a render.
+ */
+function fileTalk(conv: Conversation) {
+  const c = cf(), p = pr!;
+  const ch = c.characters.find((x) => x.id === conv.characterId)!;
+  const fresh = takeUnfiled(conv);
+  if (!fresh.some((l) => l.speaker.kind === "player")) return;
+  const n = p.docs.filter((d) => d.title.startsWith(`${conv.context === "intake" ? "Intake" : "Interview"}: ${ch.name}`)).length;
+  addDoc(p, "note", `${conv.context === "intake" ? "Intake" : "Interview"}: ${ch.name}${n ? ` (part ${n + 1})` : ""}`, transcriptText(c, fresh));
+  void summarizeTalk(agent, c, career!, conv).then((m) => { if (m && pr === p) { conv.summary = m; save(); } });
 }
 
 /** After the defense's direct: score it, let the People cross (the engine decides what lands), show it all. */
