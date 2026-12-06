@@ -188,6 +188,7 @@ func TestConcurrentSavesStayValid(t *testing.T) {
 func TestEffortAndThinkingOff(t *testing.T) {
 	var got map[string]any
 	srv := testServer(t, func(w http.ResponseWriter, r *http.Request) {
+		got = nil // a fresh map per request: decoding into an old map keeps its keys
 		json.NewDecoder(r.Body).Decode(&got)
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, "data: {\"type\":\"message_stop\"}\n\n")
