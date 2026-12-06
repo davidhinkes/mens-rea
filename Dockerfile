@@ -25,9 +25,9 @@ FROM alpine:3.20
 RUN adduser -D -H -u 10001 mensrea && mkdir -p /data && chown mensrea /data
 COPY --from=server /mens-rea /usr/local/bin/mens-rea
 COPY --from=web /app/dist /srv/mens-rea
+# Saves live in /data: mount a volume there (compose and Railway both do).
 ENV PORT=8080 STATIC_DIR=/srv/mens-rea DATA_DIR=/data
 USER mensrea
-VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/api/health >/dev/null || exit 1
 ENTRYPOINT ["mens-rea"]
