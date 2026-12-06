@@ -1,0 +1,251 @@
+# Lessons learned
+
+Every bug, failure and wrong turn worth remembering, with its root cause and what now guards
+against it. A guard is either a **test** (named with the lesson id, so a failing test points
+here) or a **rule** (something to check by hand, also listed in `CLAUDE.md` when it's a
+convention).
+
+**When something breaks:** add a lesson here. Write a test for it if it can be tested, name
+the test after the lesson (`L14: ...`), and only then fix it. If it can't be tested, write
+the rule a reviewer would need to catch it next time.
+
+| Id | Area | Guard |
+| --- | --- | --- |
+| L1 | API: empty text after tool use | test |
+| L2 | Streaming text vanished | test |
+| L3 | Findings shown before the line that revealed them | rule + playthrough |
+| L4 | Good arguments helped the prosecution | test |
+| L5 | Clipped and overlapping text on phones | rule + playthrough |
+| L6 | Two rolls for one motion | rule (D31) |
+| L7 | Model thinking used up the reply budget | test (server and client) |
+| L8 | Offline tests passed while the live game failed | rule + live script |
+| L9 | Slow calls blamed on the wrong thing | server timing log |
+| L10 | Offline mode silently broke for new AI roles | test |
+| L11 | Ruling read from the judge's words | test |
+| L12 | Invented or misnamed law | test + validator |
+| L13 | Private notes read wrong in court | test + code |
+| L14 | Game rules that came from player feedback | rule |
+| L15 | Hosting on Railway | rule |
+| L16 | Docker builds in the sandbox | rule |
+| L17 | Browser test scripts | scripts |
+| L18 | Claiming access we didn't have | rule |
+| L19 | An open server spends our API key | rule + limits |
+
+## L1. Empty text blocks after a tool call (Dec 2026)
+
+**What happened.** Players often saw "Claude couldn't answer just now." The server log showed
+`400 messages: text content blocks must be non-empty`.
+
+**Cause.** When a character called a tool without saying anything first, the browser sent that
+round's empty text block back to the API on the next round. The API rejects empty text.
+
+**Guard.** `assistantContent` drops blank text blocks, and `toApiMessages` skips empty turns.
+Test: `tests/api.test.ts` "empty text".
+
+## L2. A streaming reply lost its opening (Dec 2026)
+
+**What happened.** A flash of dialogue appeared, then got replaced.
+
+**Cause.** `cleanReply` kept only the last two paragraphs, and it ran on every streamed chunk.
+When a reply grew past two paragraphs (often across tool rounds), the start disappeared.
+
+**Guard.** Streamed text may only grow. `cleanReply` keeps every paragraph and shows repeated
+ones once. Test: `tests/reply.test.ts`, including a check that the output is prefix-stable
+as the stream grows.
+
+## L3. Findings appeared before the line that revealed them (Dec 2026)
+
+**What happened.** "New finding: ..." showed up before the character had said anything, which
+spoiled the line. The saved transcript stored the finding before the reply.
+
+**Cause.** Tool events were rendered the moment they fired, and the reveal tool fires before
+the model writes its words.
+
+**Guard.** Rule: in conversations, dice rolls go before the reply (they decide it). Findings,
+record notes and "the jury heard it" go after it, in the order they happened. The prompt asks
+characters to call reveal tools first and then reply once. Checked by `scripts/playthrough.py`
+and `scripts/live_trial.py`.
+
+## L4. Good trial arguments strengthened the prosecution (Dec 2026)
+
+**What happened.** A strong opening, cross or closing raised the People's case strength, which
+made the verdict harder. The commentary even printed "prosecution's case +6", so it looked
+deliberate.
+
+**Cause.** A sign error: `strengthShift` is positive when it hurts the defense, and the trial
+scorers added `(score - 3) * k` instead of subtracting it.
+
+**Guard.** One convention, stated in the code: `strengthShift > 0` is worse for the defense.
+Every new effect gets a test of its direction. Test: `tests/trial.test.ts` "a strong defense
+argument weakens the People's case".
+
+## L5. Clipped and overlapping text on phones (Dec 2026)
+
+**What happened.** Text looked overwritten under the case header. The last line of a
+conversation was cut off. A toast covered a sheet's title. Long titles could run under ink
+stamps.
+
+**Causes.**
+- The sticky case header was slightly transparent.
+- Conversations scrolled to the bottom before the header changed height ("0 questions left"
+  wraps a line).
+- Toasts sat at the top over titles and stacked on each other.
+- Absolutely positioned stamps had no space reserved next to the title.
+- `100vh` is taller than the visible area on phones.
+
+**Guard.** Rules:
+- Sticky and fixed bars have opaque backgrounds.
+- Conversation views re-pin to the bottom whenever their content or header changes
+  (`requestAnimationFrame` after layout).
+- Toasts stack above the bottom tabs.
+- Stamps next to a title are inline, or the title reserves space.
+- Full-height views use `dvh` with a `vh` fallback.
+- Show results in a sheet that opens at once with a "thinking" line. Don't put a toast over
+  it.
+
+Check: run `scripts/playthrough.py` and look at the screenshots at 390×844 before shipping UI
+changes.
+
+## L6. Two rolls for one motion (Dec 2026)
+
+**What happened.** The player saw a bluff-check die and then had to press **Roll** for the
+ruling, and couldn't tell what each roll was for.
+
+**Guard.** Rule (D31): one decision, one visible roll. Secondary checks such as a bluff check
+show inline as a line with its dice math. The deciding roll runs without a button, after the
+numbers are on screen.
+
+## L7. Model thinking used up the reply budget (Dec 2026)
+
+**What happened.** Some character replies came back empty ("Claude produced no text") or cut
+off. The People's direct examination fell back to a one-line placeholder about 4 times in 5.
+
+**Cause.** Claude Haiku 5.5 thinks by default, and thinking counts toward `max_tokens`. The
+quick tier's 1,024-token cap was spent on thinking, ending in `stop_reason: max_tokens` with
+little or no text. The browser also turned thinking blocks into empty text blocks.
+
+**Guard.** The server sends `thinking: {type: "disabled"}` on the quick tier only. Sonnet 5.5
+rejects "disabled", and its 8,000-token cap leaves room to think. The client skips thinking
+blocks.
+
+Tests:
+- `server/main_test.go` `TestThinkingSettingsPerTier`
+- `tests/api.test.ts` "thinking blocks"
+
+Rule: when a model, tier or `max_tokens` changes, read that model's docs on thinking defaults
+first, then run `scripts/live_trial.py`.
+
+## L8. Offline tests passed while the live game failed (Dec 2026)
+
+**What happened.** The offline playthrough (MockAgent) passed every screen while L7 broke the
+live game.
+
+**Cause.** Mocks return well-formed answers instantly. They can't reproduce model behavior,
+token limits or the proxy.
+
+**Guard.** Rule: any change to prompts, tiers, the proxy or the agent loop gets a live run
+(`scripts/live_trial.py` against a deployed server), and a look at the server log's timing
+lines. Offline runs are for layout and flow, not for model behavior.
+
+## L9. Slow calls blamed on the wrong thing (Dec 2026)
+
+**What happened.** Two 64-second calls looked like the game hanging. They were the case
+generator (Sonnet, about 50 KB of output) writing the next case in the background on the
+office screen.
+
+**Guard.** The server logs every Claude call: tier, model, time to first byte, total time and
+bytes. Rule: read the logs before guessing. Long calls only run where the UI shows progress,
+or in the background.
+
+## L10. Offline mode silently broke for new AI roles (Dec 2026)
+
+**What happened.** This was found by audit, not by a player. Each structured AI call names a
+mock role. A role MockAgent doesn't handle gets a generic placeholder, and that screen breaks
+offline with no error. The character JSON fallback was one such gap.
+
+**Guard.** Test: `tests/guards.test.ts` "L10" finds every `agent.json` call in the director
+and checks MockAgent answers its role. Only the case generator may refuse, and it does so
+loudly.
+
+## L11. A ruling read from the judge's words (Dec 2026)
+
+**Cause.** The motions list decided its GRANTED/DENIED stamp with `body.includes("GRANTED")`,
+which also matches the judge's narration.
+
+**Guard.** `rulingGranted` reads only the `ORDER:` line. Test: `tests/guards.test.ts` "L11".
+
+## L12. Invented or misnamed law
+
+**Rule from the start (D20).** Never invent statutes or case law, in code or prompts.
+
+**Guard.**
+- Charges must use rule ids from `LEGAL_CODE` (validator).
+- Every motion, charge and trial rule the UI and prompts rely on must exist. Test:
+  `tests/guards.test.ts` "L12".
+- New law is added to `src/engine/rules.ts` first, with a real citation, then used.
+
+## L13. Private notes read wrong in court (Dec 2026)
+
+**What happened.** On the People's cross, the line read "the jury heard Ruth admits to you she
+took the antibiotics". Facts are written as the lawyer's private notes.
+
+**Guard.**
+- `inCourtText` rewrites "admits to you" and similar phrases when a fact is said in court.
+- Defense-side characters need a `weakness` for the People's cross. The generator prompt asks
+  for one. Test: `tests/guards.test.ts` "L13" for the handwritten case.
+- Rule: write facts as notes, but expect them to be shown in court too.
+
+## L14. Game rules that came from player feedback
+
+These were wrong in early builds and corrected after David played them. Keep them:
+
+- **Openings are never objected to.** An opening previews evidence; claims beyond the notes
+  become promises checked at closing (D25).
+- **No coaching before the player argues.** Commentary comes after the ruling (D26).
+- **No penalty for not citing statutes.** Plain-English reasoning scores fully (D24).
+- **No menus for investigation or motions** (D22, D23).
+- **The target number reflects argument quality against the legal bar** (D27): an excellent
+  argument for an impossible remedy can fail, and a weak one for an easy remedy can pass.
+- **Bluffing is allowed but the other side can call it** (D25). Score arguments as made.
+
+## L15. Hosting on Railway (Dec 2026)
+
+- Railway rejects a Docker `VOLUME` instruction. Use a Railway volume, and keep `VOLUME` out
+  of the Dockerfile.
+- Railway volumes mount as root while the container runs as a non-root user, so saves failed.
+  Fix: `RAILWAY_RUN_UID=0`.
+- Renaming the Railway domain retires the old address immediately. Tell players the new link.
+- Health check: `/api/health` reports `claude`, `store` and `auth`. Check it after every
+  deploy.
+
+## L16. Docker builds in the sandbox (Dec 2026)
+
+`npm ci` inside `docker build` failed in the cloud sandbox (network; "Exit handler never
+called"). It works on real machines and on Railway. To verify the image in the sandbox,
+build `dist/` outside Docker and test the Go and runtime stages with it.
+
+## L17. Browser test scripts (Dec 2026)
+
+- Playwright `text=` selectors also match paragraphs. Scope them to buttons
+  (`button:has-text(...)`, `.composer >> text=Ask`).
+- Against a live model, wait for state (no `.thinking` or `.typing`, dice overlay handled)
+  instead of fixed sleeps.
+- Start a throwaway static server for each run and record its pid, so it's always cleaned up.
+- Both scripts are in `scripts/`. Page errors fail the run.
+
+## L18. Claiming access we didn't have (Dec 2026)
+
+Claude told David it could read players' saves in the artifact database, then had to correct
+itself: the per-player subtree is private, even from the artifact's owner. Rule: check a
+platform capability's documentation before saying what it allows.
+
+## L19. An open server spends our API key (Dec 2026)
+
+The access code was removed so anyone can play. Every call now bills David's Anthropic key.
+
+**Guard.**
+- The server enforces 30 calls a minute per IP and `DAILY_REQUEST_LIMIT` (default 3,000) in
+  total.
+- Rule: keep both limits on whenever the server is public, and set a monthly spend limit on
+  the key in the Anthropic Console before sharing widely.
+- To lock the server again, set `ACCESS_CODE` in Railway.

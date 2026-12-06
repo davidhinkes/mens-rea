@@ -6,8 +6,11 @@ AI agents play every client, witness, prosecutor and judge, plus the skill "voic
 your head. You take each case through intake, discovery, pretrial motions, plea
 bargaining, trial and verdict.
 
-Full design: `docs/design.md` (snapshot). The living design doc is in Notion:
-"Mens Rea — Legal CRPG Design Notes" (Projects / Tech Projects).
+- **Design:** `docs/design.md` is the source of truth (it replaced the Notion page). Change the
+  design in the same commit as the code, and add new decisions as D#.
+- **Lessons:** `docs/lessons.md` lists every failure so far with its cause and its guard. Read it
+  before changing the harness, the proxy, scoring or layout. When something breaks, add a
+  lesson, add a test named after it if it can be tested (`L20: ...`), then fix it.
 
 ## The one rule
 
@@ -50,6 +53,10 @@ docs/          design snapshot
 - `npm run build` — typecheck + build to `dist/` (served by the Go server, or published as the artifact)
 - `cd server && go test ./...` — server tests
 - `docker compose up -d --build` — self-hosted, needs `.env` (see `.env.example`)
+- `python3 scripts/playthrough.py URL` — every phase at phone size against a build with no
+  server (MockAgent); check the screenshots for layout (L5)
+- `python3 scripts/live_trial.py https://mens-rea.up.railway.app/` — the trial against real
+  Claude; run it after changing prompts, tiers, the proxy or the agent loop (L8)
 
 ## Models (see `src/harness/models.ts`)
 
@@ -58,8 +65,10 @@ docs/          design snapshot
 | Witnesses, clients, police, inner voices, narration | quick | claude-haiku-5-5 |
 | Argument evaluator, case generator | default | claude-sonnet-5-5 |
 
-Keep most calls on `quick` (cheap, ~1 s per tool round). `default` thinks first and can
-take 5–60 s, so use it only where judgment matters and show progress while it runs.
+Keep most calls on `quick` (cheap, ~1 s per tool round). The server turns thinking off on
+quick calls, because Haiku 5.5's thinking counts toward the 1,024-token cap (L7). `default`
+thinks first and can take 5–60 s, so use it only where judgment matters and show progress
+while it runs.
 
 ## Conventions
 
@@ -90,6 +99,11 @@ take 5–60 s, so use it only where judgment matters and show progress while it 
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
 - Bluffing (D25): score arguments as made; claims outside the case notes go to
   `challengeClaims`, where the prosecution may catch them (cost: score and credibility).
+- Strength sign: `strengthShift > 0` hurts the defense. Test the direction of every new
+  effect (L4).
+- Phone layout (L5): opaque sticky bars, conversations stay pinned to the last line, streamed
+  text only grows (L2), dice before a reply and findings after it (L3), one visible roll per
+  decision (L6).
 - Commentary (D26, replaces the coach in D21): no hints before the player argues. After each
   ruling or verdict, the player sees commentary: rubric checks, what worked, what hurt it, and
   the specific California law that governed. Saved to Documents.

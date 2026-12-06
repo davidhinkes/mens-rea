@@ -47,4 +47,4 @@ npm run build   # dist/ is what gets served or published
 cd server && go test ./... && ANTHROPIC_API_KEY=... STATIC_DIR=../dist go run .
 ```
 
-See `CLAUDE.md` for the architecture brief and `docs/design.md` for the design snapshot.
+See `docs/design.md` for the design (the source of truth), `docs/lessons.md` for lessons learned and their guards, and `CLAUDE.md` for the brief Claude Code reads.

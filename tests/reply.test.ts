@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanReply } from "../src/harness/director";
 
-describe("cleanReply", () => {
+describe("L2: cleanReply", () => {
   it("keeps every paragraph, so streamed text never disappears", () => {
     const t = "*Ruth looks up.* Fine.\n\nI walked out past the register.\n\nThen he grabbed me.";
     expect(cleanReply(t)).toBe(t);

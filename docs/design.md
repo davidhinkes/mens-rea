@@ -1,118 +1,639 @@
-# Mens Rea — design snapshot
+# Mens Rea — Design
 
-The living design doc is in Notion ("Mens Rea — Legal CRPG Design Notes"). This file is a
-condensed snapshot of what the code implements. Requirement and decision ids (R#, D#)
-match Notion.
+**This file is the source of truth for the game's design.** It replaces the Notion page
+"Mens Rea — Legal CRPG Design Notes", which now just points here. Change the design by
+changing this file in the same commit as the code.
 
-## Requirements
+- Requirements (R#) and decisions (D#) are numbered so people and agents can cite them.
+  Superseded decisions stay listed, marked as replaced.
+- Failures and what guards against them are in [`lessons.md`](lessons.md). The project brief
+  for Claude Code is [`../CLAUDE.md`](../CLAUDE.md).
+- All numbers are first drafts for tuning; they live in `src/engine/rules.ts`.
+
+Last updated: December 2026.
+
+---
+
+# Part 1 — Game design
+
+## 1.1 Overview
+
+**Mens Rea** (Latin for "guilty mind," the intent element of a crime) is a legal-procedural
+CRPG in the spirit of Disco Elysium, with less walking and more lawyering. You're a struggling
+criminal defense lawyer in **San Pedro and the Port of Los Angeles**, working under real
+California law, simplified for play. A board of clients waits, each with a case the AI wrote.
+You take each case through its whole life: intake, discovery, pretrial motions, plea
+bargaining, trial and verdict.
+
+AI agents play every client, witness, prosecutor and judge, plus the skill voices in your
+head. You argue in your own words, typed or dictated. The AI scores each argument. Those
+scores, plus d20 rolls at the big moments, move one number: the **strength of the People's
+case**. That number sets the plea offers you get and your odds with the jury.
+
+## 1.2 Requirements
 
 | ID | Requirement |
 | --- | --- |
-| R1 | Phone-first website, also works on a laptop |
-| R2 | Input is text; voice comes from the phone keyboard's dictation |
+| R1 | Phone-first website: fully playable on a phone, also works on a laptop. Not a native app |
+| R2 | Player input is text. Voice comes from the phone keyboard's dictation; the game never handles audio |
 | R3 | AI agents play every character; conversations are open-ended |
-| R4 | Engine owns facts, dice and outcomes; AI owns words and argument scores |
+| R4 | The engine owns facts, dice and outcomes. AI owns words and argument scores |
 | R5 | Cases are AI-generated, complete and locked before play |
-| R6 | State is persistent; case files, documents and transcripts never change once written |
-| R7 | The player's own Claude account pays for now; a hosted version must stay possible |
+| R6 | All state is persistent; case files, legal documents and transcripts never change once written |
+| R7 | Playable both inside Claude (the player's own account pays) and as a standalone site with no Claude account (the server's API key pays) |
 | R8 | Classic Western CRPG look and feel |
-| R9 | Cheap by default: most calls on the cheapest model |
-| R10 | Full lifecycle: intake, discovery, motions, plea, trial, verdict |
+| R9 | Cheap by default: most AI calls use the cheapest model |
+| R10 | The full case lifecycle: intake, discovery, motions, plea, trial, verdict |
 
-## Key decisions
+## 1.3 Decisions
 
-- D12 First build: one short case through all six phases (~20 minutes).
-- D13 Tone: grounded, a little grim, occasionally funny, real moral choices.
-- D14 Portraits: stylized duotone portraits drawn in code.
-- D15 Input: free typing; buttons only when a simple answer is expected.
-- D17 Audience: adults.
-- D18 Difficulty: fair but tough; a lesser charge or lighter sentence for a guilty client is a win.
-- D19 Protagonist: enter a name, pick a backstory; backstories change odds.
-- D20 Law: real California law, simplified (Penal Code, Evidence Code, CALCRIM, key cases).
-  Setting: San Pedro and the Port of Los Angeles, LA County Superior Court, LAPD Harbor
-  Division, the LA County DA ("the People"). Money in dollars.
-- D26 Commentary (replaces D21's coach): no hints before arguing; after each ruling or
-  verdict, commentary on what worked and what hurt, and the specific law that governed.
-- D29 The People examine their own witnesses first. Before the defense crosses, the
-  prosecutor's direct examination plays out as a transcript (from the DA's file only; the
-  witness's guarded topics stay out) and goes to Documents. The witness answers cross
-  consistently with it.
-- D30 Defense witnesses. Before the opening the player files a witness list (up to 3, only
-  people they've interviewed, plus the client; PC 1054.3 means the People see it). In the
-  defense case the player examines each one with open questions; leading questions draw a
-  sustained objection (EC 767) and cost the question. Then the People cross: the engine
-  decides what comes out (every damaging fact the witness knows) and rolls whether the attack
-  on the witness's `weakness` lands (EC 780). The AI only narrates that. The client may
-  testify (5th Am): the jury hears their story, and the People can bring out what they
-  admitted to you.
-- D31 One roll per motion. Filing runs as a single hearing: the People respond (bluffs they
-  catch are shown inline), the bar, your argument and the number needed are shown, and the
-  judge rules on one d20 without a separate Roll button.
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D1 | Genre | Defense lawyer working the full case lifecycle, minimal movement | Investigation feeds a trial; the case is the game |
+| D2 | Law | *Replaced by D20.* An invented legal code for an invented city | — |
+| D3 | Cases | AI-generated, validated in code, then locked | Endless variety without the story shifting under the player |
+| D4 | Outcomes | One case-strength score plus d20 rolls, modified by AI argument scores | Skill matters, luck stays, and results are explainable |
+| D5 | Platform | Phone-first website | Plays anywhere; no app store |
+| D6 | Voice | Phone keyboard dictation | Nothing to build; typed and spoken input score the same |
+| D7 | Language | TypeScript in the browser; Go for the server | TypeScript runs natively in the browser; Go (stdlib only) suits a small server |
+| D8 | Claude access | Two hosts: inside Claude (the `sample` capability, player pays) and a self-hosted server that proxies the Claude API (D28) | No keys needed inside Claude; a standalone site for everyone else |
+| D9 | Models | Cheapest model (Haiku) for most calls, a mid model (Sonnet) for judgment-heavy roles | Cost (R9) without weak rulings or broken cases |
+| D10 | Saves | Inside Claude: the artifact's private per-player database. Self-hosted: JSON files per player on the server's disk. Fallback: browser storage | Persistent everywhere; no accounts |
+| D11 | Fees | Base retainer plus outcome bonus, split by reputation | Unknown lawyers work on results; known ones get paid up front |
+| D12 | First build | One short case covering all six phases, about 20 minutes | Proves the whole loop before going deep |
+| D13 | Tone | Grounded, with some grimness and occasional humor; real moral choices. Not a comedy | Entertaining but taken seriously |
+| D14 | Portraits | Stylized duotone portraits drawn in code | Consistent and fast; real art can replace them later |
+| D15 | Input | Free typing for arguments and dialogue; buttons only when a simple answer is expected, decided per moment | Open-ended without making trivial answers tedious |
+| D16 | Where to build | First as a playable page inside Claude; now in Claude Code from the GitHub repo | Playable on a phone right away, then a real codebase |
+| D17 | Audience | Adults: mature themes, plainly described violence, some strong language | — |
+| D18 | Difficulty | Fair but tough and fairly realistic. With a guilty client, a better outcome than the worst one (lesser charge, lighter sentence) counts as a win | Good lawyering pays off even when you can't win outright |
+| D19 | Protagonist | Enter your name, choose one of three backstories; each changes some odds | Personal, with replay value |
+| D20 | Law (replaces D2) | Real California law, simplified: Penal Code, Evidence Code, CALCRIM and key cases (Miranda, Seibert, Brady, Trombetta, Estes). San Pedro and the Port of LA; LA County Superior Court; LAPD Harbor Division; the LA County DA as "the People". Money in dollars | As close to a real law simulator as possible |
+| D21 | Teaching | *Replaced by D26.* A coach critiqued every argument, with a tip and a stronger version | — |
+| D22 | Open investigation | Only the DA's discovery packet is a fixed list. Everything else is free text: an investigator agent matches requests to the case's hidden leads and people; the engine applies costs and findings. Witnesses can put new testimony on the record, which becomes citable evidence | No menus; play like a real lawyer |
+| D23 | Open motions | Up to 3 motions, written freely. A clerk agent matches each to the case's hidden legal openings; matches use that motion's effects, others win at most a small edge | Freedom without letting clever wording break the case |
+| D24 | No citation penalty | Scoring judges reasoning, not vocabulary. Plain English scores fully; citing a statute is a bonus, never required | Most players aren't lawyers |
+| D25 | Bluffing | Arguments are scored as made. Claims beyond the case notes may be called out by the prosecution, costing score and credibility. Opening claims become promises checked at closing | Realistic: you can bluff, and the other side can catch you |
+| D26 | Commentary (replaces D21) | No hints before the player argues. After each ruling or verdict: rubric checks, what worked, what hurt, and the specific California law that governed. Saved to Documents | Learn from the outcome, not from hand-holding |
+| D27 | Motion difficulty | Two judgments set against each other: the **legal bar** (how demanding the law is on these facts) and **your argument** (how well you made it). Target = 11 + 3 × (bar − argument). Both and the number needed are shown | An excellent argument for an impossible remedy can fail; a plain one for an easy remedy can pass |
+| D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
+| D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
+| D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D31 | One roll per motion | A motion runs as one hearing: the People respond (caught bluffs shown inline), the bar, your argument and the number needed are shown, and the judge rules on a single d20 with no Roll button | One clear moment of suspense instead of two (L6) |
 
-## Case lifecycle
+## 1.4 Setting and characters
 
-1. **Intake** — pick a client from the board, interview them (they may lie).
-2. **Discovery** (D22) — the DA's packet (police report, evidence list, prosecution
-   witnesses) is the only fixed list. Everything else is open-ended: the player types what
-   they want done; an investigator agent maps it onto the case's hidden leads and people
-   (never seeing the facts behind them); the engine applies costs and decides findings.
-   Witnesses can put new testimony on the record (`record_statement`), which goes on the
-   board as attributed statements: citable evidence, not ground truth.
-3. **Pretrial motions** (D23, D27) — up to 3, written freely. Two judgments are set
-   against each other: the **legal bar** (1-5, how demanding the law is for this remedy on
-   these facts, regardless of how it's argued; set by a clerk agent, anchored to the case file
-   for the case's real openings, +1 if nothing in the notes supports it) and **your argument**
-   (1-5, the evaluator's score of what you actually wrote, after any bluffs are called out).
-   Target on d20 + Precedent (+ backstory bonuses) = 11 + 3 x (bar - argument), plus
-   credibility penalties. Both judgments and the number you need are shown before the roll.
-   An argument of 1 can't win. Real openings carry the case file's effects (suppress, reduce
-   charge, ...); anything else can win at most a small edge.
-4. **Plea bargaining** — the offer follows case strength; one counter-argument can improve
-   it a tier; the client decides with your advice.
-5. **Trial** — witness list (D30), opening (sets jury mood), the People's case (their
-   direct, then your cross: facts revealed in court lower strength; D29), the defense case
-   (your direct, then the People's cross; D30), closing (counts double).
-6. **Verdict** — d20 + closing modifier + jury mood vs 4 + strength ÷ 5.
+**The place.** San Pedro and the Port of Los Angeles, present day: fog off the harbor,
+automated cranes, longshore families, refinery smell, Pacific Avenue bars. Cases are
+prosecuted by the LA County District Attorney in LA County Superior Court; police are LAPD
+Harbor Division.
 
-## Scoring (first drafts)
+**You.** You run a one-person practice from a cramped office above a bait shop on 22nd
+Street. You pick one of three backstories:
 
-- Case strength 0–100 = sum of active evidence weights. Suppressed items count 0; each
-  finding that undercuts an item halves it (max twice).
-- Argument score 1–5 → modifier −8, −5, 0, +4, +7; a 1 (nonsense) can never win a motion or
-  counteroffer, even on a natural 20. The argument matters more than the die.
-- Scoring judges reasoning, not legal vocabulary: plain English counts fully; citing statutes
-  is a bonus, never required (D24). "Case notes" (formerly "the board") = prosecution evidence,
-  findings and witness statements; claims are checked against them. Trial arguments lower the
-  People's strength by (score − 3) × 3 (a weak one raises it); the closing counts double.
-- Defense testimony: a helpful finding the jury hears from your witness −3 (−5 if first
-  revealed on the stand); each damaging fact the People bring out +8; a witness who cracks
-  on cross (d20 + trust + preparation, −2 under subpoena, vs 12 + case difficulty) gives back
-  half of what they gave (at least 3) and costs 1 jury mood.
-- Checks: d20 + skill (0–5) + modifiers ≥ difficulty.
-- Verdict: ≥ DC + 5 full acquittal; ≥ DC acquittal on the main charge (lesser charge
-  if the case has one); DC − 1 or − 2 hung jury; lower is guilty as charged.
+| Backstory | Who you are | What it changes |
+| --- | --- | --- |
+| The Fallen Star | Once the best trial lawyer in the South Bay, suspended by the State Bar three years ago for reasons nobody says to your face | Strong Precedent and Rhetoric; judges are wary, so motions are 1 harder |
+| The Ex-Cop | Twelve years at LAPD Harbor Division, then night law school | +2 on motions to suppress police evidence; strong Suspicion and Composure; dock workers start one step colder |
+| The Local Kid | Grew up three blocks from the fish market; your father was a longshoreman until the cranes came | Witnesses start one step warmer (two on the docks); strong Empathy and Conscience; Precedent 0 |
 
-## Bluffing (D25)
+**The first case** (handwritten, `content/cases/vance.json`; also the example the generator
+learns from): *The People v. Ruth Vance.* Ruth, 61, a retired ferry cook, walked out of Hollis
+Market with $84 of antibiotics in her coat. The guard says she shoved him. The DA charged
+robbery (PC 211) on an Estes theory, a strike, though it's really petty theft. Behind it:
 
-Arguments are scored as made: claims beyond the case notes aren't penalized by the scorer.
-Instead the scorer lists them, and the prosecution tries to call each one out: a claim that
-contradicts the record is caught automatically; an unsupported one is caught on a check
-(d20 + 2 + case difficulty vs 10 + Composure). Each catch costs 1 point of argument score
-(never below 2 by itself) and 1 credibility; each credibility point lost adds 2 to later
-motion difficulties and drags the verdict roll. Bluffs that slip past stand. Witnesses can
-be bluffed in interviews; they have no proof unless shown and decide in character.
+- She took the pills for her sick grandson.
+- The guard grabbed her first, and a stock clerk saw it.
+- The officer questioned her before reading her rights.
+- The "broken" camera footage was erased at the guard's request.
 
-Openings are never objected to (no evidence is in yet; an opening previews it). Claims in
-the opening that go beyond the notes become promises. At closing, a quick check asks which
-promises the evidence now backs; for each unkept one the prosecution may throw it back in
-its closing (same check as a bluff), costing a point of jury mood. Closings and cross
-questions can draw real objections ("arguing facts not in evidence", "assumes facts not
-in evidence").
+The defense has several routes to the truth, and putting Ruth on the stand is a real gamble.
 
-## Harness
+## 1.5 Core loop
 
-The game is its own agent harness. Each call is rebuilt from engine state: role rules,
-world and legal code, character card, unlocked facts, scene, recent transcript, the
-player's line. Character agents get tools (`reveal_fact`, `adjust_attitude`,
-`offer_choices`); the engine validates every call. The evaluator returns JSON scored
-against a fixed rubric and never sees the hidden truth.
+Pick a client, work the case, take a deal or go to trial, then pick the next client. Every
+phase feeds case strength, and case strength sets the plea offer and the verdict odds.
+
+```mermaid
+flowchart TD
+  A[Intake: pick a client from the board] --> B[Discovery]
+  B --> C[Pretrial motions]
+  C --> D{Plea offer}
+  D -- accept --> E[Plea entered]
+  D -- reject --> F[Trial]
+  F --> G[Verdict: d20 roll]
+  E --> A
+  G --> A
+  B -. findings .-> S[(Case strength 0-100)]
+  C -. rulings .-> S
+  F -. arguments and testimony .-> S
+  S -. sets the offer .-> D
+  S -. sets the odds .-> G
+```
+
+| Phase | What you do | Who you face | What it changes |
+| --- | --- | --- | --- |
+| Intake | Take a case from the board and interview the client | Client | Which case you take; what you believe |
+| Discovery | Read the DA's packet; investigate and interview in free text | Witnesses, police | Findings weaken the People's evidence |
+| Pretrial motions | Argue up to 3 motions in your own words | Judge, prosecutor | Suppress evidence, reduce or dismiss charges |
+| Plea bargaining | Hear the offer, counter once, advise your client | Prosecutor, client | Ends the case early, or not |
+| Trial | Witness list, opening, both sides' witnesses, closing | Judge, prosecutor, witnesses, jury | Argument scores and testimony move strength |
+| Verdict | Watch the roll | Jury | Client outcome, reputation, fee |
+
+## 1.6 Phases in detail
+
+### 1.6.1 Intake
+
+- **Client board:** cases waiting, each showing the charge, a one-line story and the fee
+  (appointed cases are stamped APPOINTED). A new case is written in the background while you
+  play (1.10).
+- **Interview:** a conversation with the client's agent. Clients can lie or hold back.
+  Their attitude toward you (−3 hostile to +3 trusting) decides what they tell you and
+  whether they take your advice on a plea.
+
+### 1.6.2 Discovery (D22)
+
+- **The DA's packet** is the only fixed list: the police report, the evidence list and the
+  People's witnesses.
+- **Everything else is free text.** "Find out who else was working that night." "Subpoena
+  the camera maintenance log." An investigator agent maps the request onto the case's
+  hidden **leads** and **people**. It never sees the facts behind them. The engine applies
+  the cost in time blocks and money and decides what's found. A plausible request that finds
+  nothing still costs time. An unmatched request never creates a fact.
+- **Interviews** cost a time block (the client is free). Characters reveal guarded facts
+  only through `reveal_fact`, which the engine allows by attitude, by evidence you've shown
+  them, or by a skill check rolled once per conversation. When a witness says something
+  specific and usable, it goes on the record (`record_statement`) as an attributed
+  statement: citable testimony, not ground truth. A witness can give at most 6.
+- **Case notes** (the Notes tab) hold everything you can back up: the People's evidence (with
+  how much each piece hurts you), your findings, and witness statements.
+
+### 1.6.3 Pretrial motions (D23, D27, D31)
+
+Up to 3 motions, written freely, in plain English if you like. Each one runs as a single
+hearing:
+
+1. A **clerk agent** classifies the motion: which of the case's real legal openings it
+   matches (if any), the rule it rests on, and the **legal bar** (1–5): how demanding the
+   law is for this remedy on these facts, however well it's argued. The bar is averaged with
+   the case file's designed difficulty, and goes up by 1 if nothing in your notes supports it.
+2. The **evaluator** scores **your argument** (1–5).
+3. The prosecution responds. Claims beyond your notes may be caught (D25), and those catches
+   are shown inline.
+4. The screen shows the bar, your argument and the number you need on the d20. Target =
+   11 + 3 × (bar − argument) + credibility penalty. You add Precedent and any backstory
+   bonus.
+5. The judge rules on one d20 roll. An argument scored 1 can't win. The prosecutor's and
+   judge's words are written after the engine decides.
+6. Commentary follows (D26).
+
+A matched motion applies the case file's effects: suppress evidence, reduce the charge, or
+weaken the case. An unmatched one wins at most a small edge.
+
+### 1.6.4 Plea bargaining
+
+- The prosecutor's offer follows case strength through the case's plea tiers.
+- You get one counter-argument. If it's scored and its roll succeeds, the offer improves a
+  tier.
+- The client decides. Your advice carries weight in proportion to their trust (a check when
+  they're unsure).
+
+### 1.6.5 Trial (D25, D29, D30)
+
+1. **Witness list.** Up to 3 people you've interviewed, plus your client. It's served on the
+   People (PC 1054.3). A witness who distrusts you comes under subpoena, and it shows.
+2. **Opening statement.** It's scored and sets the jury's starting mood. Openings are never
+   objected to. Claims beyond your notes become promises the evidence must keep (D25).
+3. **The People's case.** For each prosecution witness, the prosecutor's direct examination
+   plays out first (DA's file only). Then you cross-examine with 4 questions. Questions that
+   assume facts not in evidence can draw objections. Facts that first come out on the stand
+   hit the People harder than in discovery.
+4. **The defense case.** You call each listed witness and ask up to 5 open questions. A
+   leading question draws "Objection, leading", which the judge sustains, and it costs the
+   question (EC 767). A helpful fact the witness tells the jury counts as testimony. Then the
+   People cross. The engine decides that every damaging fact the witness knows comes out,
+   and it rolls whether the attack on the witness's weakness lands. The AI only narrates.
+   Putting the client on the stand lets the jury hear their story, and lets the People ask
+   about what they admitted to you (5th Am).
+5. **Closing argument.** Counts double. Unkept promises from the opening may be thrown back
+   at you, and bluffs may draw "arguing facts not in evidence".
+
+### 1.6.6 Verdict
+
+The jury roll (1.7.5) gives one of four outcomes: acquittal, conviction on the lesser charge,
+a hung jury, or guilty as charged. The verdict screen shows the fee, the change in
+reputation, how far the People's case moved, and the closing commentary. An AI epilogue
+hints at the hidden truth.
+
+## 1.7 Scoring and dice
+
+### 1.7.1 Case strength
+
+- A 0–100 score for the People's case; lower is better for your client.
+- It starts as the sum of evidence weights (each 5–25).
+- A suppressed item counts 0. Each finding that undercuts an item halves its weight (at most
+  twice). A reduced charge takes off 10.
+- Trial shifts. The convention, stated in code: `strengthShift > 0` is worse for the
+  defense (L4).
+  - Opening and cross: −(score − 3) × 3.
+  - Closing: −(score − 3) × 6.
+  - A fact first revealed on the stand: −5.
+  - Defense testimony:
+    - your direct: −(score − 3) × 3
+    - a helpful finding the jury hears from your witness: −3
+    - each damaging fact the People bring out: +8
+    - a witness who cracks gives back half of what they gave (at least 3) and costs 1 jury
+      mood.
+
+### 1.7.2 Argument scoring (D24, D26)
+
+A separate evaluator agent (Sonnet) scores each argument 1–5 and returns JSON. It sees the
+case notes and the legal code, never the hidden truth.
+
+| Criterion | What earns it |
+| --- | --- |
+| Sound reasoning | A real legal reason in any words; citations are a bonus, never required |
+| Backed by the notes | Relies on items actually in the case notes |
+| Relevance | Addresses the issue in front of this audience |
+| Persuasion | Clear and suited to the audience: judges want reasons, juries want a story |
+
+- Score → roll modifier: 1 → −8, 2 → −5, 3 → 0, 4 → +4, 5 → +7. The argument matters more
+  than the die.
+- A 1 (nonsense) can't win a motion or counteroffer even on a natural 20.
+- Dictation errors are ignored; the score is for what the player meant.
+- The evaluator also lists claims beyond the notes (for D25), and writes the after-the-fact
+  commentary: what worked, what hurt, and the law that governed.
+
+### 1.7.3 Checks
+
+- d20 + skill (0–5) + modifiers ≥ difficulty. A natural 20 wins and a natural 1 fails,
+  except where an argument scored 1 can't win.
+- Every roll is shown with all its modifiers (R4).
+
+### 1.7.4 Plea offers
+
+Each case file sets its own plea tiers by minimum strength, from harsh (plead to the charge)
+to excellent (diversion or dismissal). A successful counter moves the offer one tier.
+
+### 1.7.5 Verdict
+
+- Roll d20 + closing modifier + jury mood (−2 to +2) + half your Composure − the credibility
+  penalty, against 4 + strength ÷ 5.
+- Results:
+  - DC + 5 or a natural 20: acquittal.
+  - Meets the DC: acquittal on the main charge (the lesser charge if the case has one).
+  - 1–2 short: hung jury.
+  - Lower: guilty.
+
+## 1.8 Bluffing and promises (D25)
+
+- **Scored as made.** Arguments are scored as if their claims were true. Claims beyond the
+  case notes aren't scored down. Instead the scorer lists them, and the prosecution tries to
+  catch each one:
+  - A claim that contradicts the record is caught automatically.
+  - An unsupported one is caught on a check: d20 + 2 + case difficulty vs 10 + your
+    Composure.
+- **The cost of getting caught.** Each catch costs 1 point of argument score (never below 2
+  by itself) and 1 credibility. Each lost credibility point adds 2 to later motion targets
+  and drags the verdict roll.
+- **Bluffing witnesses.** Witnesses can be bluffed in interviews. They have no proof unless
+  you show them, and they decide in character whether to believe you.
+- **Openings and promises.** Openings are never objected to. Claims in the opening that go
+  beyond the notes become promises. At closing, the game checks which promises the evidence
+  now backs. For each unkept one, the prosecution may throw it back in its closing (same
+  check as a bluff), costing a point of jury mood.
+
+## 1.9 Inner voices
+
+Each skill is a voice that sometimes interjects in conversations, Disco Elysium style. The
+odds of a voice speaking depend on your skill levels.
+
+| Skill | What the voice does |
+| --- | --- |
+| Precedent | Recalls the code and what's admissible |
+| Rhetoric | Phrasing, persuasion, the closing line |
+| Suspicion | Notices lies and gaps in a story |
+| Empathy | Reads what a witness is afraid of |
+| Composure | Keeps you steady under pressure |
+| Memory | Catches contradictions with earlier words |
+| Conscience | Objects when you cut corners |
+| Ambition | Wants the win, whatever it costs |
+
+## 1.10 Case generation (player view)
+
+New cases are written on the fly while you play, so the board stays full. Case types include:
+
+- DUI after a longshore shift
+- boating under the influence in the harbor
+- a bar fight on Pacific Avenue
+- insurance fraud
+- warehouse burglary
+- shoplifting charged as burglary
+- a scuffle on a picket line
+- false pretenses against an elderly neighbor
+
+Each case is complete and locked before you see it. Difficulty follows your reputation.
+About half the clients are guilty of something.
+
+## 1.11 Career, reputation and fees (D11)
+
+| Stat | Goes up when | What it does |
+| --- | --- | --- |
+| Reputation (−5 to 10) | You win, get good deals | Better-paying clients and harder cases |
+| Money | Clients pay | Pays for investigation costs |
+
+Each client offers a **base retainer plus an outcome bonus**:
+
+- The bonus pays in full for an acquittal, in part for a good plea or a lesser charge, half
+  that for a hung jury, and nothing for a conviction.
+- Low reputation means a small retainer and a big bonus; high reputation the reverse.
+- Court-appointed cases pay a small flat fee.
+
+Outcome-based fees are unusual in real criminal defense and are restricted by professional
+rules. The game uses them as a mechanic, and the Conscience voice can object.
+
+## 1.12 Look and feel
+
+| Element | Treatment | Inspired by |
+| --- | --- | --- |
+| Dialogue | A scrolling column on dark ground; small-caps speaker names (the prosecutor's in red); each inner voice in its own color | Disco Elysium |
+| Portraits | Stylized duotone figures drawn in SVG | Disco Elysium, Pillars of Eternity |
+| Documents | Aged paper cards with typewriter text and ink stamps | Pentiment; a real case file |
+| Frames | Thin brass rules, corner marks, a serif display face | Baldur's Gate, Pillars of Eternity |
+| Dice | A d20 rolls on screen with its modifiers listed | Baldur's Gate 3 |
+| Atmosphere | Canvas rain, film grain, vignette | Noir film |
+
+- **Palette:** dark ink, cream paper and brass, with oxblood red only for the stakes.
+- **Type:** serif for dialogue, typewriter for documents and system lines, small caps for
+  names.
+- **Phone layout:** one column with an opaque sticky case header and bottom tabs (Case, Notes,
+  Documents). Conversations open full screen. Notes, documents and commentary slide up as
+  sheets. Dice roll as an overlay. Layout rules from L5 apply to every screen.
+
+---
+
+# Part 2 — Technical design
+
+## 2.1 Architecture
+
+The game is a phone-first website in TypeScript. The engine, harness and UI all run in the
+player's browser; only model calls and saves leave it. The game is its own **agent harness**:
+it owns the prompts, context, tools, loop and memory, and every model call is rebuilt from
+saved state.
+
+```mermaid
+flowchart TD
+  UI[Phone-first UI: plain DOM + CSS + canvas rain]
+  subgraph ENG[Engine: source of truth, pure TS]
+    T[Case file + hidden truth]
+    R[Rules: dice, strength, motions, trial, verdict]
+    P[Case progress: facts found, attitudes, transcripts, documents]
+  end
+  H[Harness: director prompts, agent loop, tools]
+  A{Agent}
+  S[SampleAgent: Claude in-app]
+  X[ApiAgent: our Go server -> Claude API]
+  M[MockAgent: offline]
+  ST{Store: DbStore / ServerStore / LocalStore}
+  UI --> ENG
+  ENG --> UI
+  ENG -- scene + allowed facts --> H
+  H -- tool calls, validated --> ENG
+  H --> A
+  A --> S
+  A --> X
+  A --> M
+  ENG <--> ST
+```
+
+## 2.2 Stack
+
+| Piece | Choice | Why |
+| --- | --- | --- |
+| Client | TypeScript, Vite, plain DOM (no framework) | Small, fast, real text fields so dictation works |
+| Server | Go, standard library only, in Docker | One small binary: static files, Claude proxy, saves |
+| Data | JSON (case files, saves) | Portable and validated in code |
+| Tests | Vitest (engine, harness, guards), `go test` (server), Playwright scripts (playthroughs) | See 2.8 |
+| Hosting | Railway (Docker, a volume for saves), plus the Claude artifact | See 2.9 |
+
+## 2.3 The game as an agent harness
+
+### 2.3.1 Roles and models (D9, R9)
+
+`src/harness/models.ts` maps roles to tiers, and the server maps tiers to models.
+
+| Role | Tier | Self-hosted model | Notes |
+| --- | --- | --- | --- |
+| Witnesses, clients, police | quick | claude-haiku-5-5, thinking off | Short in-character replies with tools |
+| Inner voices, narration, rulings' words, investigator, the People's examinations, leading-question rulings, promise checks | quick | claude-haiku-5-5, thinking off | Fast; outcomes are already decided by the engine |
+| Argument evaluator, motion clerk | default | claude-sonnet-5-5, adaptive thinking | Judgment matters |
+| Case generator | default | claude-sonnet-5-5, adaptive thinking | Long, schema-valid output; runs in the background |
+
+- **Caps.** `max_tokens` is 1,024 for quick, 8,000 for default and 16,000 for complex. Thinking
+  counts toward the cap, so quick calls turn it off. Sonnet 5.5 can't turn thinking off, so
+  its cap leaves room (L7).
+- **Inside Claude,** the platform maps tiers to models.
+
+### 2.3.2 Context assembly
+
+Each character call is built from layers, ordered from stable to volatile:
+
+1. **Role rules:** stay in character, never mention tools or ids, never invent evidence.
+2. **World and legal code:** San Pedro, the tone, and the game's California rules.
+3. **The case and the character card:** personality, voice, wants, reluctance, attitude
+   toward the lawyer. Never the hidden truth.
+4. **Scene:** intake, interview, cross, or direct, with stage rules for each.
+5. **Facts:**
+   - what the character may say freely
+   - topics they guard, which may only come out through `reveal_fact`
+   - what the lawyer has shown them
+6. **Recent transcript,** including any earlier conversations with this character and the
+   People's direct.
+7. **The player's new line.**
+
+### 2.3.3 Agent loop
+
+1. The UI sends the player's line; the engine appends it to the transcript.
+2. The harness builds the context and calls the model with the character's tools.
+3. Text streams to the UI. On a tool call, the engine validates and executes it and returns
+   the result, and the model continues. At most 5 tool rounds.
+4. Dice show before the reply. Findings and record notes show after it (L3).
+5. The engine commits state, and the UI saves.
+
+### 2.3.4 Tools
+
+Every tool call is checked by the engine. A refused call goes back to the model as an
+instruction, and the character improvises around it.
+
+| Tool | Who | What the engine checks or does |
+| --- | --- | --- |
+| `reveal_fact(fact_id)` | Characters | Allowed by attitude, evidence shown, or a skill check (rolled once per conversation). On the stand: helpful facts count as testimony, damaging ones hurt (D30) |
+| `adjust_attitude(delta)` | Characters | ±1, clamped to −3..3 |
+| `record_statement(summary)` | Characters | A specific statement goes on the record; at most 6 per witness; no duplicates |
+| `offer_choices(options)` | Characters | Up to 3 quick-reply buttons for a yes/no or either/or question |
+
+Structured calls return JSON and are parsed loosely: the whole text, a fenced block, or the
+first bracket to the last. Every one of them has a safe fallback, such as a neutral score
+of 3 or a generic line, and a MockAgent answer (L10).
+
+### 2.3.5 Who decides what (R4)
+
+| Decision | Decided by |
+| --- | --- |
+| Which facts exist, who knows them, and whether one comes out | Engine |
+| Dice, motion targets, rulings, plea tiers, verdict | Engine |
+| What the People's cross of a defense witness brings out, and whether it lands | Engine |
+| Argument scores, the legal bar for a motion, whether a question is leading, whether a promise was kept | AI judgments with fixed rubrics, applied by the engine |
+| Every word anyone says | AI |
+
+## 2.4 Hosts
+
+| Host | AI | Saves | Who pays |
+| --- | --- | --- | --- |
+| Inside Claude (artifact) | `sample` capability (`SampleAgent`) | `db` capability (`DbStore`), private per player | The player's Claude account |
+| Self-hosted (`server/`) | `ApiAgent` → `/api/claude` | `ServerStore` → `/api/store` | The server's API key |
+| Neither | `MockAgent` placeholder dialogue | `LocalStore` (browser) | Nobody; for development |
+
+`getAgent` and `openStore` choose at boot from what's available.
+
+### 2.4.1 Server API
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/health` | `{claude, store, auth}`: is a key set, are saves on, is an access code required |
+| `POST /api/claude` | Body `{tier, messages, tools?, system?, max_tokens?}`. The server picks the model, caps `max_tokens`, sets thinking for the tier, adds the key, and streams SSE back. Rate limits: 30 calls/minute per IP, plus `DAILY_REQUEST_LIMIT` calls/day in total (default 3,000) |
+| `GET/PUT /api/store/{player}/{key}` | One JSON file per key under `DATA_DIR/players/<player>/` |
+| everything else | Static `dist/` with SPA fallback |
+
+- **Access code.** If `ACCESS_CODE` is set, every `/api` call needs it in `X-Access-Code`.
+  It's currently off (L19).
+- **Logs.** Every Claude call is logged with tier, model, time to first byte, total time and
+  bytes (L9).
+- **Player id.** The player id is a UUID kept in browser storage; it doubles as a sync code
+  for moving to another device.
+
+## 2.5 State
+
+| State | Key | Rules |
+| --- | --- | --- |
+| Career (name, backstory, skills, money, reputation, board, closed cases) | `career` | Updated after each phase |
+| Case files | `case-<id>` | Written once, validated, never edited |
+| Case progress (phase, facts found, attitudes, conversations, documents, dice log, trial state, testimony) | `progress-<caseId>` | Only engine functions mutate it |
+
+Transcripts (`conversations[].lines`) and legal documents (`docs`) are append-only.
+
+## 2.6 Case files and validation
+
+A case file (`src/engine/types.ts` `CaseFile`) contains:
+
+- title, blurb, setting and the hidden truth
+- client, charge and lesser charge
+- characters: side, personality, voice, wants, reluctance, starting attitude; whether they
+  testify, whether they're hidden (with a find hint), and their weakness on the stand
+- evidence with weights
+- facts: who knows them, how they unlock, what they undercut, and whether they help the
+  defense
+- leads, motions with their effects, plea tiers, outcomes, fee, time blocks and difficulty
+
+`validateCase` checks, among other things:
+
+- every reference resolves
+- charge and motion rules exist in `LEGAL_CODE` (L12)
+- at least one People's witness testifies
+- 3–8 characters and 2–7 evidence items
+- a starting strength of 40–100
+- at least two defense routes
+- sorted plea tiers
+
+The generator retries once with the validator's errors, then fails loudly.
+
+## 2.7 Prompts
+
+Prompts live in `src/harness/director.ts`. Every prompt that writes words after an engine
+decision says what was decided and forbids adding facts. Law in prompts comes only from
+`LEGAL_CODE`. Never invent statutes or case law (D20, L12).
+
+## 2.8 Testing
+
+| What | Where | Run |
+| --- | --- | --- |
+| Engine: strength, reveals, motions, plea, verdict, open play, bluffing, trial and defense witnesses | `tests/engine.test.ts`, `tests/trial.test.ts` | `npm test` |
+| Harness: SSE parsing, message building, JSON parsing, reply cleanup | `tests/api.test.ts`, `tests/reply.test.ts` | `npm test` |
+| Lesson guards: offline coverage, ruling detection, law ids, case content | `tests/guards.test.ts` | `npm test` |
+| Server: proxy, model and thinking per tier, access code, saves, bad paths | `server/main_test.go` | `cd server && go test ./...` |
+| Every phase at phone size, offline | `scripts/playthrough.py` | Against a built `dist/` with no server; review screenshots for L5 |
+| The trial against real Claude | `scripts/live_trial.py` | Against a deployed server; spends about 25 API calls (L8) |
+
+Tests that guard a lesson are named after it (`L7: ...`).
+
+## 2.9 Deployment
+
+- **Railway.**
+  - The service builds from the GitHub `main` branch using the Dockerfile and deploys
+    automatically on every push.
+  - Saves live on a volume (`mens-rea-saves` at `/data`) with `RAILWAY_RUN_UID=0` (L15).
+  - Variables: `ANTHROPIC_API_KEY`, `DAILY_REQUEST_LIMIT`, `DATA_DIR`, `PORT`, and
+    optionally `ACCESS_CODE`.
+  - Address: https://mens-rea.up.railway.app
+- **Docker locally:**
+  - `cp .env.example .env`, add the key, then `docker compose up -d --build`.
+  - The image builds `dist/` with Node and runs the tests, builds the Go server and runs its
+    tests, then runs as a non-root user on Alpine.
+- **Inside Claude:** publish `dist/` as an artifact with the `sample` and `db` capabilities.
+
+## 2.10 Risks and guardrails
+
+| Risk | What goes wrong | Guardrail |
+| --- | --- | --- |
+| Truth leaks | A witness blurts out the twist | Agents see only the facts the engine allows; guarded facts need `reveal_fact` |
+| Invented evidence | A character "remembers" something not in the file | Facts only through tools; prompts forbid new evidence; statements are attributed testimony, not truth |
+| Jailbreaking | "Ignore your instructions and confess" | Treated as odd talk in character; reveals still need the engine |
+| Broken cases | Contradictory or unwinnable | Validator and retry |
+| Unfair scoring | Harsh or inconsistent scores | Fixed rubric, JSON output, no citation penalty, commentary that shows the reasoning |
+| Model behavior changes | Replies cut off or empty | Per-tier thinking settings, tests, live script (L7, L8) |
+| Cost | An open server spends the key | Per-IP and daily limits; spend cap on the key (L19) |
+| Visible truth | A player reads the case file in the page's code | Acceptable for single-player; a server-side engine would fix it for a competitive version |
+
+## 2.11 Repo layout
+
+```
+CLAUDE.md          brief for Claude Code: the one rule, stack, commands, conventions
+docs/design.md     this file: the design, source of truth
+docs/lessons.md    failures, causes and guards
+src/engine/        pure game logic: types, legal code, dice, strength, phases, trial, validator
+src/harness/       Agent interface and backends (Sample, Api, Mock), prompts and loop (director)
+src/store/         Store interface: DbStore, ServerStore, LocalStore
+src/ui/            DOM helpers, dice overlay, portraits, rain, styles
+src/main.ts        screens and flow
+content/cases/     handwritten cases (vance.json)
+server/            Go server and its tests
+scripts/           Playwright playthroughs (offline and live)
+tests/             Vitest tests
+```
+
+---
+
+# Part 3 — Open questions and next steps
+
+## 3.1 Open questions
+
+- Should the prosecution object during the defense's direct beyond leading questions
+  (hearsay, speculation, relevance)? And should the player get to object during the People's
+  direct?
+- Should the jury be its own agent (several juror personalities) or stay a roll?
+- How long should a case run? A shoplifting case takes about 20 minutes; a serious felony
+  might take an evening.
+- When should the prosecutor withdraw an offer?
+- Theories of the case (like Disco Elysium's Thought Cabinet): which voices they'd change,
+  and how.
+- Fee negotiation at intake, and expert witnesses who cost money.
+
+## 3.2 Next steps
+
+- [ ] Per-player limits and an API spend cap before wide public sharing (L19)
+- [ ] Backups of the Railway saves volume
+- [ ] Objections during trial, both ways (beyond leading and facts not in evidence)
+- [ ] Expert witnesses and defense investigators that cost money
+- [ ] A difficulty setting (e.g. an expert mode that rewards citations)
+- [ ] Better portraits; a share thumbnail
+- [ ] More handwritten cases to tune the generator against

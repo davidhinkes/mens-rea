@@ -5,7 +5,7 @@ import {
   evidenceWeight, fileMotion, knownCharacters, legalBar, motionForClass, motionMods, motionTarget, BAR_WORDS, newCareer, newProgress,
   pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreDirect, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
-  eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, prosecutionCross,
+  eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, prosecutionCross, rulingGranted,
 } from "./engine/game";
 import { BACKSTORIES, MAX_DEFENSE_WITNESSES, MIN_WINNING_SCORE, SCORE_MOD, SKILL_INFO } from "./engine/rules";
 import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type CaseProgress, type Conversation, type Line, type Skill } from "./engine/types";
@@ -325,7 +325,7 @@ function motionsView() {
   const left = max - filed.length;
   return h("div", { class: "stack" },
     h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions, in your own words. Plain English is fine.`),
-    filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp inline" }, d.body.includes("ORDER: GRANTED") ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
+    filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp inline" }, rulingGranted(d.body) ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
     left > 0
       ? h("div", { class: "frame stack" }, h("div", { class: "section-title", style: { margin: 0 } }, `File a motion (${left} left)`),
         composer("Your motion", "File the motion", async (text, out) => {

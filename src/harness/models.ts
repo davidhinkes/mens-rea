@@ -1,8 +1,9 @@
 import type { Tier } from "./agent";
 
 /**
- * Which model tier each role uses (D9, R9). In-app tiers map to models by the platform;
- * on the Claude API path (later) quick = claude-haiku-5-5, default = claude-sonnet-5-5.
+ * Which model tier each role uses (D9, R9). In the Claude artifact the platform maps tiers to
+ * models; on the self-hosted server (server/main.go) quick = claude-haiku-5-5 with thinking
+ * off, default = claude-sonnet-5-5 with adaptive thinking. See docs/lessons.md L7.
  */
 export const TIER: Record<"character" | "voice" | "narration" | "evaluator" | "generator", Tier> = {
   character: "quick",

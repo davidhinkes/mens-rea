@@ -91,3 +91,32 @@ func TestStaticFallsBackToIndex(t *testing.T) {
 		t.Fatalf("health %s", b)
 	}
 }
+
+// L7 (docs/lessons.md): Haiku's thinking ate the quick tier's token cap, so quick turns it off.
+// Sonnet 5.5 rejects thinking "disabled" with a 400, so the default tier must not send it.
+func TestThinkingSettingsPerTier(t *testing.T) {
+	for tier, wantOff := range map[string]bool{"quick": true, "default": false, "complex": false} {
+		var got map[string]any
+		srv := testServer(t, func(w http.ResponseWriter, r *http.Request) {
+			json.NewDecoder(r.Body).Decode(&got)
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, "data: {\"type\":\"message_stop\"}\n\n")
+		}, "")
+		body := `{"tier":"` + tier + `","messages":[{"role":"user","content":"hi"}]}`
+		resp, err := http.Post(srv.URL+"/api/claude", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		th, has := got["thinking"].(map[string]any)
+		if wantOff && (!has || th["type"] != "disabled") {
+			t.Errorf("%s: want thinking disabled, got %v", tier, got["thinking"])
+		}
+		if !wantOff && has {
+			t.Errorf("%s: must not override thinking (Sonnet 5.5 rejects disabled), got %v", tier, th)
+		}
+		if mt := got["max_tokens"].(float64); !wantOff && mt < 8000 {
+			t.Errorf("%s: max_tokens %v leaves too little room for thinking", tier, mt)
+		}
+	}
+}

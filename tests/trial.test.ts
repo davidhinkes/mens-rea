@@ -16,7 +16,7 @@ const interview = (pr: ReturnType<typeof setup>["pr"], id: string) => {
   addLine(conv, { kind: "player" }, "Tell me what you saw.");
 };
 
-describe("trial arguments", () => {
+describe("L4: trial arguments", () => {
   it("a strong defense argument weakens the People's case, a weak one strengthens it", () => {
     const { pr } = setup();
     const base = caseStrength(vance, pr);

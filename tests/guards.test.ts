@@ -1,0 +1,55 @@
+// Regression guards for lessons in docs/lessons.md. Each test names the lesson it covers.
+import { describe, expect, it } from "vitest";
+import vanceJson from "../content/cases/vance.json";
+import { rulingGranted } from "../src/engine/game";
+import { LEGAL_CODE } from "../src/engine/rules";
+import type { CaseFile } from "../src/engine/types";
+import { MockAgent } from "../src/harness/agent";
+
+const vance = vanceJson as unknown as CaseFile;
+import director from "../src/harness/director.ts?raw";
+
+describe("L10: offline mode covers every structured call", () => {
+  // Each agent.json call names a mock role. A role MockAgent doesn't know returns a generic
+  // placeholder, which breaks that screen offline without any error.
+  const roles = [...director.matchAll(/agent\.json[\s\S]{0,600}?mock: \{ role: "([a-z-]+)"/g)].map((m) => m[1]);
+  it("finds the roles", () => { expect(roles.length).toBeGreaterThanOrEqual(10); });
+  for (const role of new Set(roles)) {
+    it(`MockAgent answers "${role}"`, async () => {
+      const mock = new MockAgent();
+      const call = mock.json<Record<string, unknown>>('Question: """Isn\'t it true?"""', { tier: "quick", mock: { role } });
+      if (role === "generator") { await expect(call).rejects.toThrow(); return; } // needs Claude, says so
+      expect(await call).not.toEqual({ line: "(placeholder)" });
+    });
+  }
+});
+
+describe("L11: rulings are read from the ORDER line", () => {
+  it("doesn't take the judge's words for the order", () => {
+    expect(rulingGranted("Judge: I'm not inclined to say GRANTED here.\n\nORDER: DENIED. No change.")).toBe(false);
+    expect(rulingGranted("Judge: Denied in part? No.\n\nORDER: GRANTED. The statement is suppressed.")).toBe(true);
+  });
+});
+
+describe("L12: law the game cites exists in the legal code", () => {
+  const ids = new Set(LEGAL_CODE.map((r) => r.id));
+  it("every motion and charge in the handwritten case cites a real rule id", () => {
+    for (const m of vance.motions) expect(ids.has(m.rule), m.rule).toBe(true);
+    expect(ids.has(vance.charge.code)).toBe(true);
+    if (vance.lesserCharge) expect(ids.has(vance.lesserCharge.code)).toBe(true);
+  });
+  it("the trial rules the UI and prompts lean on are in the code", () => {
+    for (const id of ["PC 1054.3", "5th Am", "EC 765 / 767", "EC 780", "CALCRIM 220"]) expect(ids.has(id), id).toBe(true);
+  });
+});
+
+describe("L13: findings read correctly in court", () => {
+  it("every damaging fact a defense witness knows has text, so the People's cross has something to say", () => {
+    for (const ch of vance.characters.filter((c) => c.side !== "prosecution")) {
+      for (const f of vance.facts.filter((x) => !x.helpsDefense && x.knownBy.includes(ch.id))) expect(f.text.length).toBeGreaterThan(10);
+    }
+  });
+  it("defense-side characters in the handwritten case have a weakness for the People to attack", () => {
+    for (const ch of vance.characters.filter((c) => c.side !== "prosecution")) expect(ch.weakness, ch.id).toBeTruthy();
+  });
+});

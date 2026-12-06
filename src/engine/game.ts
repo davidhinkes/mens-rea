@@ -485,6 +485,9 @@ export function scoreClosing(pr: CaseProgress, score: number) {
   pr.strengthShift -= (score - 3) * 6;
 }
 
+/** Whether a ruling document granted the motion. Reads the ORDER line only: the judge's words may say either. */
+export const rulingGranted = (body: string) => /ORDER:\s*GRANTED/.test(body);
+
 // ---------- the defense case ----------
 
 /** Who the defense may list: the client, and anyone not on the People's side the lawyer has actually interviewed. */

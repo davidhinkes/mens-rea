@@ -44,7 +44,7 @@ describe("Claude API client", () => {
   });
 });
 
-describe("empty text", () => {
+describe("L1: empty text", () => {
   it("drops blank text blocks from an assistant tool turn", () => {
     const out = assistantContent([
       { type: "text", text: "" },
@@ -63,7 +63,7 @@ describe("empty text", () => {
   });
 });
 
-describe("thinking blocks", () => {
+describe("L7: thinking blocks", () => {
   it("are skipped, not turned into text", async () => {
     const r = await readStream(sse([
       { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } },
