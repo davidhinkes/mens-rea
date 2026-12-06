@@ -111,8 +111,11 @@ export function showDice(d: DiceResult, extra?: string): Promise<void> {
       h("div", { class: "mods" },
         h("div", null, `Roll ${d.roll}`),
         d.mods.map((m) => h("div", null, m.value === 0 ? m.label : `${m.value >= 0 ? "+" : "−"}${Math.abs(m.value)} ${m.label}`)),
-        h("div", { class: "tot" }, `Total ${d.total} vs difficulty ${d.dc}`)),
-      h("div", { class: `verdict-word ${d.success ? "ok" : "no"}` }, d.roll === 20 ? "Critical success" : d.roll === 1 ? "Critical failure" : d.success ? "Success" : "Failure"),
+        h("div", { class: "tot" }, `Total ${d.total} vs difficulty ${d.dc}`),
+        d.note ? h("div", { class: "tot" }, d.note) : null),
+      h("div", { class: `verdict-word ${goodForYou(d) ? "ok" : "no"}` }, d.against
+        ? (d.success ? "Against you" : "In your favor")
+        : d.roll === 20 ? "Critical success" : d.roll === 1 ? "Critical failure" : d.success ? "Success" : "Failure"),
       extra ? h("p", { class: "muted" }, extra) : null,
       h("button", { class: "wide", onclick: () => { host.innerHTML = ""; resolve(); } }, "Continue"));
     host.innerHTML = "";
@@ -124,10 +127,17 @@ export function showDice(d: DiceResult, extra?: string): Promise<void> {
   });
 }
 
+/** Good for the player? A roll by the other side (against) is good when it fails. */
+export const goodForYou = (d: DiceResult) => d.success !== !!d.against;
+
+/** "success"/"failure", or for the other side's roll, whose favor it went in. */
+export const resultWord = (d: DiceResult) =>
+  d.against ? (d.success ? "against you" : "in your favor") : d.success ? "success" : "failure";
+
 export function diceLine(d: DiceResult): HTMLElement {
   return h("div", { class: "line dice" },
-    `${d.label}: rolled ${d.roll}${d.mods.map((m) => ` ${m.value >= 0 ? "+" : "−"}${Math.abs(m.value)}`).join("")} = ${d.total} vs ${d.dc} `,
-    h("span", { class: d.success ? "ok" : "no" }, d.success ? "success" : "failure"));
+    `${d.label}: rolled ${d.roll}${d.mods.filter((m) => m.value !== 0).map((m) => ` ${m.value >= 0 ? "+" : "−"}${Math.abs(m.value)}`).join("")} = ${d.total} vs ${d.dc} `,
+    h("span", { class: goodForYou(d) ? "ok" : "no" }, resultWord(d)), d.note ? ` (${d.note})` : "");
 }
 
 export function voiceColor(skill: keyof typeof SKILL_INFO) { return SKILL_INFO[skill].color; }

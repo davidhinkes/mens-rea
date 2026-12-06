@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -118,5 +120,65 @@ func TestThinkingSettingsPerTier(t *testing.T) {
 		if mt := got["max_tokens"].(float64); !wantOff && mt < 8000 {
 			t.Errorf("%s: max_tokens %v leaves too little room for thinking", tier, mt)
 		}
+	}
+}
+
+// L22: a client can put anything at the front of X-Forwarded-For; only the last entry, added by
+// the hosting proxy, is trusted.
+func TestClientIPUsesProxyEntry(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("X-Forwarded-For", "1.2.3.4, 203.0.113.9")
+	if got := clientIP(r); got != "203.0.113.9" {
+		t.Fatalf("clientIP = %q, want the proxy-added address", got)
+	}
+}
+
+func TestPerIPLimitCantBeDodgedWithAFakeHeader(t *testing.T) {
+	srv := testServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"type\":\"message_stop\"}\n\n")
+	}, "")
+	limited := false
+	for i := 0; i < 35; i++ {
+		req, _ := http.NewRequest("POST", srv.URL+"/api/claude", strings.NewReader(`{"tier":"quick","messages":[{"role":"user","content":"hi"}]}`))
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.0.0.%d, 198.51.100.7", i))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode == 429 {
+			limited = true
+		}
+	}
+	if !limited {
+		t.Fatal("35 calls in a minute from one real address should hit the per-IP limit")
+	}
+}
+
+// L24: concurrent saves of one key each use their own temp file and leave valid JSON.
+func TestConcurrentSavesStayValid(t *testing.T) {
+	srv := testServer(t, func(w http.ResponseWriter, r *http.Request) {}, "")
+	url := srv.URL + "/api/store/player-12345678/progress"
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			body := fmt.Sprintf(`{"n":%d,"pad":%q}`, i, strings.Repeat("x", 50000*(i%3+1)))
+			req, _ := http.NewRequest("PUT", url, strings.NewReader(body))
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}(i)
+	}
+	wg.Wait()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	if !json.Valid(b) {
+		t.Fatalf("save is not valid JSON after concurrent writes (%d bytes)", len(b))
 	}
 }

@@ -82,7 +82,7 @@ export function prosecutionFileText(cf: CaseFile): string {
     "WITNESS LIST",
     ...cf.characters.filter((c) => !c.hidden && c.id !== cf.clientId).map((c) => `- ${c.name}, ${c.role}`),
   ];
-  return lines.filter((l, i) => l !== "" || i > 0).join("\n");
+  return lines.join("\n");
 }
 
 export function addDoc(pr: CaseProgress, kind: LegalDoc["kind"], title: string, body: string): LegalDoc {
@@ -357,9 +357,7 @@ export function motionTarget(pr: CaseProgress, career: Career, bar: number, scor
 export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string | MotionDef, score: number, bar: number, rng: Rng = defaultRng): DiceResult {
   const m = typeof motionId === "string" ? cf.motions.find((x) => x.id === motionId)! : motionId;
   const mods = motionMods(career, m);
-  const canWin = score >= MIN_WINNING_SCORE;
-  if (!canWin) mods.push({ label: "Argument too weak to win", value: 0 });
-  const dice = check(m.name, motionTarget(pr, career, bar, score), mods, rng, canWin);
+  const dice = check(m.name, motionTarget(pr, career, bar, score), mods, rng, score >= MIN_WINNING_SCORE);
   pr.log.push(dice);
   pr.motionsFiled.push(m.id);
   if (dice.success) {
@@ -396,8 +394,8 @@ export function challengeClaims(
     let caught = c.contradicts;
     let dice: DiceResult | undefined;
     if (!caught) {
-      dice = check(`${cf.prosecutor.name} checks the record`, 10 + career.skills.composure,
-        [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng);
+      dice = { ...check(`${cf.prosecutor.name} checks the record`, 10 + career.skills.composure,
+        [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng), against: true };
       pr.log.push(dice);
       caught = dice.success;
     }
@@ -415,8 +413,8 @@ export function challengeClaims(
 export function brokenPromises(cf: CaseFile, pr: CaseProgress, career: Career, unkept: { claim: string; contradicts: boolean }[], rng: Rng = defaultRng): ClaimCheck[] {
   const out: ClaimCheck[] = [];
   for (const c of unkept.slice(0, 3)) {
-    const dice = check(`${cf.prosecutor.name} reminds the jury`, 10 + career.skills.composure,
-      [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng);
+    const dice = { ...check(`${cf.prosecutor.name} reminds the jury`, 10 + career.skills.composure,
+      [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng), against: true };
     pr.log.push(dice);
     if (dice.success) pr.juryMood = clamp(pr.juryMood - 1, -2, 2);
     out.push({ claim: c.claim, contradicts: c.contradicts, caught: dice.success, dice });
@@ -440,7 +438,6 @@ export function counterPlea(cf: CaseFile, pr: CaseProgress, career: Career, scor
     { label: "Rhetoric", value: career.skills.rhetoric },
     { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
     { label: "Reputation", value: clamp(career.reputation, -2, 3) },
-    ...(score < MIN_WINNING_SCORE ? [{ label: "Argument too weak to win", value: 0 }] : []),
   ], rng, score >= MIN_WINNING_SCORE);
   pr.log.push(dice);
   if (dice.success) pr.offerImproved = true;

@@ -22,5 +22,6 @@ export function check(
   const total = roll + kept.reduce((s, m) => s + m.value, 0);
   // A natural 20 always succeeds and a natural 1 always fails.
   const success = !canWin ? false : roll === 20 ? true : roll === 1 ? false : total >= dc;
-  return { label, roll, mods: kept, total, dc, success };
+  // A roll that can't succeed says why on screen (L21).
+  return { label, roll, mods: kept, total, dc, success, ...(canWin ? {} : { note: "Argument too weak to win, whatever the die says" }) };
 }

@@ -70,9 +70,24 @@ function titleScreen() {
     h("p", { class: "intro" }, "Fog off the harbor, a stack of files on the desk, and a county that has already decided your clients are guilty. Find out what they meant to do."),
     h("div", { class: "stack", style: { maxWidth: "320px", margin: "0 auto", width: "100%" } },
       career ? h("button", { onclick: () => { screen = career!.activeCaseId && pr ? "case" : "office"; rerender(); } }, `Continue as ${career.name}`) : null,
-      h("button", { class: career ? "ghost" : "", onclick: () => { screen = "create"; rerender(); } }, career ? "Start a new career" : "Begin")),
+      newCareerButton()),
     status,
     store instanceof ServerStore ? syncPanel(store) : null);
+}
+
+/** Starting over replaces the saved career, so with one on file it takes a second tap (L26). */
+function newCareerButton() {
+  if (!career) return h("button", { onclick: () => { screen = "create"; rerender(); } }, "Begin");
+  const b = h("button", { class: "ghost" }, "Start a new career") as HTMLButtonElement;
+  let armed = false;
+  b.onclick = () => {
+    if (armed) { screen = "create"; rerender(); return; }
+    armed = true;
+    b.textContent = `Tap again to replace ${career!.name}'s career`;
+    b.classList.add("blood");
+    setTimeout(() => { armed = false; b.textContent = "Start a new career"; b.classList.remove("blood"); }, 4000);
+  };
+  return b;
 }
 
 /** Self-hosted saves are keyed by a player id; showing it lets you continue on another device. */
@@ -189,7 +204,7 @@ function boardCard(b: CaseFile, busy: boolean) {
         h("button", { class: "small", disabled: busy, onclick: () => beginCase(b) }, busy ? "Busy" : "Take the case"))));
 }
 
-async function beginCase(b: CaseFile) {
+function beginCase(b: CaseFile) {
   takeCase(b, career!);
   pr = newProgress(b, career!);
   save();
@@ -230,7 +245,7 @@ function caseHeader() {
     h("div", { class: "meter", style: { marginTop: "6px" } },
       h("span", null, "Prosecution's case"), h("div", { class: "bar", role: "meter", "aria-valuenow": String(s), "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Strength of the prosecution's case" }, h("i", { style: { width: `${s}%` } })), h("b", null, String(s))),
     h("div", { class: "chips" },
-      p.phase === "discovery" ? h("span", null, "Time ", h("b", null, `${p.blocksLeft} block${p.blocksLeft === 1 ? "" : "s"}`)) : null,
+      p.phase === "discovery" ? h("span", null, "Time ", h("b", null, `${p.blocksLeft} day${p.blocksLeft === 1 ? "" : "s"}`)) : null,
       h("span", null, "Money ", h("b", null, dollars(career!.money))),
       h("span", null, `${client(c).name.split(" ")[0]} `, h("b", null, attitudeWord(p.attitudes[c.clientId] ?? 0).toLowerCase())),
       (p.credibility ?? 0) < 0 ? h("span", null, "Credibility ", h("b", { style: { color: "var(--blood-hi)" } }, ["shaky", "damaged", "shot"][Math.min(2, -(p.credibility ?? 0) - 1)])) : null));
@@ -268,7 +283,7 @@ function discoveryView() {
     const cost = ch.interviewCost ?? (ch.id === c.clientId ? 0 : 1);
     return h("div", { class: "item" }, portrait(ch.portraitSeed, ch.name),
       h("div", null, h("b", null, ch.name), h("span", { class: "meta" }, `${ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}${ch.testifies ? " · prosecution witness" : ""}${ch.hidden ? " · you found them" : ""}`)),
-      h("button", { class: "small", disabled: p.blocksLeft < cost, onclick: () => talk(ch.id, "interview") }, cost ? `Talk · ${cost}` : "Talk"));
+      h("button", { class: "small", disabled: p.blocksLeft < cost, onclick: () => talk(ch.id, "interview") }, cost ? `Talk · ${cost} day${cost === 1 ? "" : "s"}` : "Talk"));
   });
   const log = (p.investigations ?? []).slice().reverse().map((inv) => h("div", { class: "paper inv" },
     h("div", { class: "ask" }, `“${inv.ask}”`),
@@ -663,13 +678,15 @@ function witnessListView(after: () => void) {
 
 // ---------- verdict ----------
 
+const epilogueFor = new Set<string>(); // one epilogue request per case, however often the screen renders (L25)
+
 function verdictView() {
   const c = cf(), p = pr!, r = p.result!;
   const won = r.outcome === "acquittal" || (r.outcome === "plea" && r.fee >= 0 && (c.pleaTiers[p.offerTier ?? 0]?.rating ?? 0) >= 2) || r.outcome === "lesser";
   const narr = h("div", { class: "margin" });
   const existing = p.docs.find((d) => d.kind === "note" && d.title === "Epilogue");
   if (existing) narr.textContent = existing.body;
-  else speak(agent, `Write a 2-3 sentence epilogue for ${c.title}, in second person to the defense lawyer, grounded and a little grim. What happened: ${r.text}. Hidden truth (you may hint, not spell out): ${c.truth.slice(0, 600)}`, "").then((t) => {
+  else if (!epilogueFor.has(p.caseId) && epilogueFor.add(p.caseId)) speak(agent, `Write a 2-3 sentence epilogue for ${c.title}, in second person to the defense lawyer, grounded and a little grim. What happened: ${r.text}. Hidden truth (you may hint, not spell out): ${c.truth.slice(0, 600)}`, "").then((t) => {
     if (t && pr === p) { addDoc(p, "note", "Epilogue", t); narr.textContent = t; save(); }
   });
   return h("div", { class: "stack" },

@@ -142,6 +142,8 @@ export interface DiceResult {
   total: number;
   dc: number;
   success: boolean;
+  against?: boolean;            // the other side's roll: its success is bad for the player (L20)
+  note?: string;                // why a roll can't succeed, shown with it (L21)
 }
 
 export interface LegalDoc {
@@ -188,10 +190,10 @@ export interface CaseProgress {
   crossDone: string[];
   contacts?: string[];                        // hidden characters the player has found
   statements?: Statement[];                   // testimony recorded during interviews
-  credibility?: number;
-  closingReview?: unknown;
+  credibility?: number;                       // 0 = clean; each bluff the prosecution catches costs 1
+  closingReview?: unknown;                    // evaluator commentary on the closing, shown after the verdict
   promiseResults?: unknown[];
-  openingPromises?: { claim: string; contradicts: boolean }[]; // opening claims the evidence must later back up                    // evaluator commentary on the closing, shown after the verdict                       // 0 = clean; each bluff the prosecution catches costs 1
+  openingPromises?: { claim: string; contradicts: boolean }[]; // opening claims the evidence must later back up
   investigations?: Investigation[];
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
 }

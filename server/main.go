@@ -118,7 +118,8 @@ func (s *server) allow(ip string) error {
 	defer s.mu.Unlock()
 	today := time.Now().UTC().Format("2006-01-02")
 	if s.day != today {
-		s.day, s.count = today, 0
+		// A new day: reset the daily count and forget yesterday's callers (L23).
+		s.day, s.count, s.perIP = today, 0, map[string][]time.Time{}
 	}
 	if s.count >= s.cfg.dailyLimit {
 		return errors.New("daily limit reached")
@@ -139,9 +140,13 @@ func (s *server) allow(ip string) error {
 	return nil
 }
 
+// clientIP is the address our hosting proxy saw. Proxies append to X-Forwarded-For, so the
+// last entry is the one Railway added; earlier entries come from the client and can be faked
+// to dodge the per-IP limit (L22).
 func clientIP(r *http.Request) string {
 	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		return strings.TrimSpace(strings.Split(f, ",")[0])
+		parts := strings.Split(f, ",")
+		return strings.TrimSpace(parts[len(parts)-1])
 	}
 	host := r.RemoteAddr
 	if i := strings.LastIndex(host, ":"); i > 0 {
@@ -290,12 +295,34 @@ func (s *server) storePut(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "write failed"})
 		return
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil || os.Rename(tmp, path) != nil {
+	// A temp file per request: two saves of the same key never write one file at once (L24).
+	if err := writeAtomic(path, b); err != nil {
 		writeJSON(w, 500, map[string]string{"error": "write failed"})
 		return
 	}
 	w.WriteHeader(204)
+}
+
+func writeAtomic(path string, b []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(b)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(f.Name())
+		return errors.Join(werr, cerr)
+	}
+	if err := os.Chmod(f.Name(), 0o644); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	return nil
 }
 
 // ---------- static files ----------

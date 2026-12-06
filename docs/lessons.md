@@ -30,6 +30,13 @@ the rule a reviewer would need to catch it next time.
 | L17 | Browser test scripts | scripts |
 | L18 | Claiming access we didn't have | rule |
 | L19 | An open server spends our API key | rule + limits |
+| L20 | The other side's rolls shown as your success | test |
+| L21 | Why a roll couldn't succeed was never shown | test |
+| L22 | Per-IP limit could be dodged with a header | test (server) |
+| L23 | Per-IP records grew forever | code |
+| L24 | Two saves of one key shared a temp file | test (server) |
+| L25 | Verdict epilogue could be written twice | rule |
+| L26 | One tap replaced a saved career | rule |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -249,3 +256,57 @@ The access code was removed so anyone can play. Every call now bills David's Ant
 - Rule: keep both limits on whenever the server is public, and set a monthly spend limit on
   the key in the Anthropic Console before sharing widely.
 - To lock the server again, set `ACCESS_CODE` in Railway.
+
+## L20. The other side's rolls shown as your success (code review, Dec 2026)
+
+**What happened.** When the prosecution caught a bluff, the dice line read "Deputy DA ... checks
+the record: ... success" in green, which looks like good news. It was their success.
+
+**Guard.** Rolls made by the other side carry `against: true`. The UI colors and words them
+from the player's view: "against you" or "in your favor". Tests: `tests/guards.test.ts` "L20".
+Rule: any new roll made by an opponent sets `against`.
+
+## L21. Why a roll couldn't succeed was never shown (code review, Dec 2026)
+
+**What happened.** A motion argued at 1/5 can't win even on a natural 20. The code added an
+"Argument too weak to win" modifier with value 0, but `check` drops zero-value modifiers, so
+the player saw a 20 fail with no reason.
+
+**Guard.** `check` sets `note` on a roll that can't succeed, and the dice overlay and dice
+lines show it. Test: `tests/guards.test.ts` "L21".
+
+## L22. Per-IP limit could be dodged with a header (code review, Dec 2026)
+
+**What happened.** The server took the first `X-Forwarded-For` entry as the caller's address.
+Clients control that entry, so a script could send a new fake address each call and never
+hit the 30-a-minute limit. This mattered once the server went public (L19).
+
+**Guard.** Use the last entry, which Railway's proxy appends. Tests: `server/main_test.go`
+`TestClientIPUsesProxyEntry`, `TestPerIPLimitCantBeDodgedWithAFakeHeader` (both fail on the
+old code). Rule: if the hosting changes to more than one proxy hop, revisit `clientIP`.
+
+## L23. Per-IP records grew forever (code review, Dec 2026)
+
+Every caller's address stayed in memory for the life of the process. The map now resets with
+the daily count.
+
+## L24. Two saves of one key shared a temp file (code review, Dec 2026)
+
+Saves wrote `<key>.json.tmp` and renamed it. Two saves of the same key at once (two devices on
+one sync code, or a retry) could write that file together and leave broken JSON. Each save
+now writes its own temp file (`writeAtomic`). Test: `server/main_test.go`
+`TestConcurrentSavesStayValid`. It didn't reproduce the race on the old code in 20 parallel
+writes, so it's a guard, not a proof.
+
+## L25. Verdict epilogue could be written twice (code review, Dec 2026)
+
+The verdict screen asked Claude for the epilogue while rendering, and saved it when the reply
+came. Two renders before the reply meant two requests and two "Epilogue" documents. Now there
+is one request per case. Rule: render functions shouldn't start model calls or write state;
+where one still does (the plea offer, the epilogue), guard it so it runs once.
+
+## L26. One tap replaced a saved career (code review, Dec 2026)
+
+"Start a new career" on the title screen went straight to character creation, and creating a
+character overwrote the saved career with no warning. It now takes a second tap that names
+whose career will be replaced.

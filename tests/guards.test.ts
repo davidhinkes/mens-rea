@@ -53,3 +53,34 @@ describe("L13: findings read correctly in court", () => {
     for (const ch of vance.characters.filter((c) => c.side !== "prosecution")) expect(ch.weakness, ch.id).toBeTruthy();
   });
 });
+
+describe("L20: the other side's rolls read from the player's view", () => {
+  it("a bluff check and a broken-promise check are marked as the prosecution's rolls", async () => {
+    const { challengeClaims, brokenPromises, newCareer, newProgress } = await import("../src/engine/game");
+    const career = newCareer("T", "local_kid");
+    const pr = newProgress(vance, career);
+    const caught = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, () => 0.999).results[0];
+    expect(caught.dice?.against).toBe(true);
+    expect(caught.caught).toBe(true);
+    expect(brokenPromises(vance, pr, career, [{ claim: "y", contradicts: false }], () => 0.999)[0].dice?.against).toBe(true);
+  });
+  it("UI wording: their success is shown as against you", async () => {
+    const { goodForYou, resultWord } = await import("../src/ui/kit");
+    const theirs = { label: "DA checks the record", roll: 15, mods: [], total: 15, dc: 12, success: true, against: true };
+    expect(goodForYou(theirs)).toBe(false);
+    expect(resultWord(theirs)).toBe("against you");
+    expect(goodForYou({ ...theirs, against: undefined })).toBe(true);
+  });
+});
+
+describe("L21: a roll that can't succeed says why", () => {
+  it("a weak motion carries the note and fails even on a natural 20", async () => {
+    const { fileMotion, newCareer, newProgress } = await import("../src/engine/game");
+    const career = newCareer("T", "local_kid");
+    const pr = newProgress(vance, career);
+    const d = fileMotion(vance, pr, career, "m_suppress", 1, 1, () => 0.999);
+    expect(d.roll).toBe(20);
+    expect(d.success).toBe(false);
+    expect(d.note).toMatch(/too weak/);
+  });
+});
