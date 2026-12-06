@@ -620,6 +620,12 @@ function talk(charId: string, context: Conversation["context"]) {
   openConversation(conv);
 }
 
+/** While a reply streams, close a dangling *action* so it shows in italics instead of a bare asterisk. */
+function streamingText(t: string) {
+  if ((t.match(/\*/g)?.length ?? 0) % 2 === 0) return t;
+  return t.endsWith("*") ? t.slice(0, -1) : `${t}*`;
+}
+
 function lineEl(c: CaseFile, l: Line): HTMLElement {
   const sp = l.speaker;
   if (sp.kind === "player") return h("div", { class: "line player" }, h("div", { class: "who" }, career!.name), h("div", { class: "txt" }, l.text));
@@ -684,29 +690,36 @@ function openConversation(conv: Conversation) {
     const replyTxt = h("div", { class: "txt typing" });
     const reply = h("div", { class: "line" }, h("div", { class: "who" }, ch.name), replyTxt);
     lines.append(reply); scroll();
+    // Findings and record notes land after the reply, in the order they happened: the character
+    // says it first, then the note appears. Dice rolls show before the reply, as they decide it.
+    const after: string[] = [];
+    const flushAfter = () => {
+      for (const t of after.splice(0)) { addLine(conv, { kind: "system" }, t); lines.append(lineEl(c, conv.lines[conv.lines.length - 1])); }
+      scroll();
+    };
     try {
       await characterTurn(agent, c, p, career!, conv, text,
-        (t) => { replyTxt.replaceChildren(richText(cleanReply(t))); scroll(); },
+        (t) => { replyTxt.replaceChildren(richText(streamingText(cleanReply(t)))); scroll(); },
         (e) => {
           if (e.kind === "fact" && e.isNew) {
             if (e.dice) reply.before(diceLine(e.dice));
-            addLine(conv, { kind: "system" }, `${e.fact.helpsDefense ? "New finding" : "Hurts your client"}: ${e.fact.text}`);
-            reply.after(lineEl(c, conv.lines[conv.lines.length - 1]));
+            after.push(`${e.fact.helpsDefense ? "New finding" : "Hurts your client"}: ${e.fact.text}`);
           } else if (e.kind === "refused" && e.dice) reply.before(diceLine(e.dice));
           else if (e.kind === "attitude") { updateHead(); }
-          else if (e.kind === "statement") { addLine(conv, { kind: "system" }, `On the record: ${e.text}`); reply.after(lineEl(c, conv.lines[conv.lines.length - 1])); }
+          else if (e.kind === "statement") after.push(`On the record: ${e.text}`);
           else if (e.kind === "choices") quick.replaceChildren(...e.options.map((o) => h("button", { class: "ghost small", onclick: () => say(o) }, o)));
         });
       const last = conv.lines.filter((l) => l.speaker.kind === "character").pop();
       replyTxt.classList.remove("typing");
       if (last) replyTxt.replaceChildren(richText(last.text));
-      // Findings are appended to conv.lines before the reply line is; move the reply's stored line after them is cosmetic only.
+      flushAfter();
       playerTurns++;
       save();
       maybeVoice(conv, lines);
     } catch (e) {
       reply.remove();
       conv.lines.pop(); // drop the unanswered player line so the transcript stays honest
+      flushAfter(); // a fact the engine already revealed stays revealed
       if (inCourt && conv.questionsLeft !== undefined) conv.questionsLeft++;
       sys(agentErrorText(e));
       ta.value = text;

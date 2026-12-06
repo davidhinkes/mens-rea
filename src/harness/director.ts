@@ -71,6 +71,7 @@ export async function characterTurn(
       : "",
     shown.length ? `The lawyer has shown you: ${shown.map((s) => `${s!.title} (${s!.text})`).join("; ")}.` : "",
     `RULES:
+- Order: call reveal_fact or adjust_attitude first if you need them, then write your reply once. If you call record_statement or offer_choices after replying, don't add more words or repeat yourself.
 - Reply with spoken words only, under ${inCourt ? 60 : 90} words. You may add one short action in *asterisks*.
 - You may describe your own observations, feelings and small concrete details consistent with your card and the setting. Don't improvise details about the GUARDED topics: for those, use reveal_fact. Never invent new witnesses, recordings or documents. If asked about something you don't know, say so in character.
 - When you just said something specific and new that a lawyer could use in court (an observation, a time, an admission, a contradiction), call record_statement with a one-sentence third-person summary of exactly what you said. Not for small talk or refusals.
@@ -139,9 +140,17 @@ export async function characterTurn(
 }
 
 /** Tool rounds arrive as one growing text with blank lines between; keep the last spoken part. */
+/** Tidy a character reply. Never drops earlier text, so a streaming reply only ever grows on
+ * screen; paragraphs repeated across tool rounds are shown once. */
 export function cleanReply(t: string) {
-  const parts = t.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-  return (parts.length > 1 ? parts.slice(-2).join("\n\n") : parts[0] ?? "...").slice(0, 900);
+  const seen = new Set<string>();
+  const parts = t.split(/\n\s*\n/).map((s) => s.trim()).filter((s) => {
+    const k = s.toLowerCase().replace(/\W+/g, " ").trim();
+    if (!s || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return (parts.join("\n\n") || "...").slice(0, 1200);
 }
 
 // ---------- evaluator ----------
