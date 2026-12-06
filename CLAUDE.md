@@ -42,7 +42,8 @@ src/store/     Store interface: DbStore (artifact db), ServerStore (Go server), 
 server/        Go server: static files, Claude API proxy, save files (stdlib only)
 src/main.ts    boot and screen dispatch
 src/ui/        state (shared, setters only), flow (save/load/follow-ups), conversation,
-               argue (composer, bluffs, commentary), sheets, kit, styles
+               argue (composer, bluffs, commentary), sheets, words (courtroom wording),
+               voice (Speak button, D33), kit, styles
 src/ui/screens title, office, case (intake/discovery), motions, plea, trial (+ verdict)
 content/       handwritten cases and the legal code (JSON)
 tests/         vitest unit tests for the engine
