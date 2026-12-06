@@ -84,7 +84,10 @@ export async function readStream(body: ReadableStream<Uint8Array>, onText?: (t: 
       let ev: { type: string; index?: number; content_block?: Block; delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string }; error?: { message?: string } };
       try { ev = JSON.parse(data); } catch { continue; }
       if (ev.type === "content_block_start" && ev.content_block && ev.index !== undefined) {
-        blocks[ev.index] = ev.content_block.type === "tool_use" ? { ...ev.content_block, input: {}, _json: "" } : { type: "text", text: (ev.content_block as TextBlock).text ?? "" };
+        // Thinking blocks are the model's private reasoning: never shown, never sent back as text.
+        const t = ev.content_block.type as string;
+        if (t === "tool_use") blocks[ev.index] = { ...ev.content_block, input: {}, _json: "" } as ToolUse;
+        else if (t === "text") blocks[ev.index] = { type: "text", text: (ev.content_block as TextBlock).text ?? "" };
       } else if (ev.type === "content_block_delta" && ev.index !== undefined && ev.delta) {
         const b = blocks[ev.index];
         if (b?.type === "text" && ev.delta.text) { b.text += ev.delta.text; onText?.(text()); }

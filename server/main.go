@@ -189,6 +189,12 @@ func (s *server) claude(w http.ResponseWriter, r *http.Request) {
 	if len(req.Tools) > 0 {
 		body["tools"] = req.Tools
 	}
+	// Haiku 5.5 thinks by default, and thinking counts toward max_tokens: on the quick tier's
+	// short cap it can use the whole budget and leave no reply. Quick calls answer directly.
+	// (Sonnet 5.5 rejects "disabled"; its larger cap leaves room to think.)
+	if req.Tier == "quick" {
+		body["thinking"] = map[string]string{"type": "disabled"}
+	}
 	buf, _ := json.Marshal(body)
 	start := time.Now()
 	up, _ := http.NewRequestWithContext(r.Context(), "POST", s.cfg.baseURL+"/v1/messages", strings.NewReader(string(buf)))

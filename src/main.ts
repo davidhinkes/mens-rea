@@ -716,6 +716,9 @@ function lineEl(c: CaseFile, l: Line): HTMLElement {
   return h("div", { class: `line system ${cls}` }, l.text);
 }
 
+/** A finding written as a private note ("admits to you") reads as an admission once it's said in court. */
+const inCourtText = (t: string) => t.replace(/\b(admits|admitted|tells|told) to you\b/g, "$1");
+
 const transcriptText = (c: CaseFile, lines: Line[]) => lines.map((l) =>
   l.speaker.kind === "player" ? `DEFENSE (${career!.name}): ${l.text}`
   : l.speaker.kind === "counsel" ? `PEOPLE (${c.prosecutor.name}): ${l.text}`
@@ -810,7 +813,7 @@ function openConversation(conv: Conversation) {
             after.push(`${e.fact.helpsDefense ? "New finding" : "Hurts your client"}: ${e.fact.text}`);
           } else if (e.kind === "refused" && e.dice) reply.before(diceLine(e.dice));
           else if (e.kind === "admitted") after.push(`The jury heard it: ${e.fact.text}`);
-          else if (e.kind === "harm") after.push(`Hurts your client, now in front of the jury: ${e.fact.text}`);
+          else if (e.kind === "harm") after.push(`Hurts your client, now in front of the jury: ${inCourtText(e.fact.text)}`);
           else if (e.kind === "attitude") { updateHead(); }
           else if (e.kind === "statement") after.push(`On the record: ${e.text}`);
           else if (e.kind === "choices") quick.replaceChildren(...e.options.map((o) => h("button", { class: "ghost small", onclick: () => say(o) }, o)));
@@ -903,7 +906,7 @@ async function finishTestimony(conv: Conversation) {
   const start = conv.lines.length;
   addLine(conv, { kind: "system" }, `Cross-examination by ${c.prosecutor.name}:`);
   for (const e of ex) { addLine(conv, { kind: "counsel" }, e.q); addLine(conv, { kind: "character", id: ch.id }, e.a); }
-  for (const f of plan.harmful) addLine(conv, { kind: "system" }, `Hurts your client, now in front of the jury: ${f.text}`);
+  for (const f of plan.harmful) addLine(conv, { kind: "system" }, `Hurts your client, now in front of the jury: ${inCourtText(f.text)}`);
   if (plan.weakness) addLine(conv, { kind: "system" }, plan.impeached ? `${ch.name}'s credibility took a hit: the jury will discount part of the testimony.` : `${ch.name} held up: the testimony stands.`);
   addLine(conv, { kind: "system" }, `${ch.name} steps down.`);
   const t = p.testimony?.[ch.id];

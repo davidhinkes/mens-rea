@@ -45,6 +45,9 @@ func TestClaudeProxyPicksModelAndHidesKey(t *testing.T) {
 	if gotKey != "sk-test" || got["model"] != "claude-haiku-5-5" || got["max_tokens"].(float64) != 1024 || got["stream"] != true {
 		t.Fatalf("upstream got key=%q body=%v", gotKey, got)
 	}
+	if th, _ := got["thinking"].(map[string]any); th["type"] != "disabled" {
+		t.Fatalf("quick tier should turn thinking off, got %v", got["thinking"])
+	}
 }
 
 func TestAccessCodeAndStore(t *testing.T) {
