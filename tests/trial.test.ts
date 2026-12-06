@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import vanceJson from "../content/cases/vance.json";
+import {
+  addLine, admitFact, caseStrength, eligibleDefenseWitnesses, fileWitnessList, harmInCourt, needsSubpoena,
+  newCareer, newProgress, prosecutionCross, scoreClosing, scoreCross, scoreDirect, scoreOpening, startConversation,
+} from "../src/engine/game";
+import type { CaseFile } from "../src/engine/types";
+
+const vance = vanceJson as unknown as CaseFile;
+const fixed = (...vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
+const roll = (n: number) => (n - 1) / 20 + 0.001;
+const setup = () => { const career = newCareer("Test", "local_kid"); return { career, pr: newProgress(vance, career) }; };
+const interview = (pr: ReturnType<typeof setup>["pr"], id: string) => {
+  const conv = startConversation(vance, pr, id, "interview");
+  if (typeof conv === "string") throw new Error(conv);
+  addLine(conv, { kind: "player" }, "Tell me what you saw.");
+};
+
+describe("trial arguments", () => {
+  it("a strong defense argument weakens the People's case, a weak one strengthens it", () => {
+    const { pr } = setup();
+    const base = caseStrength(vance, pr);
+    scoreOpening(pr, 5); scoreCross(pr, 4); scoreClosing(pr, 5);
+    expect(caseStrength(vance, pr)).toBeLessThan(base);
+    const b = setup().pr;
+    scoreClosing(b, 1);
+    expect(caseStrength(vance, b)).toBeGreaterThan(base);
+  });
+});
+
+describe("defense witnesses", () => {
+  it("the client can always be called; others only once interviewed", () => {
+    const { pr } = setup();
+    expect(eligibleDefenseWitnesses(vance, pr).map((c) => c.id)).toEqual(["ruth"]);
+    pr.contacts = ["teo"];
+    expect(eligibleDefenseWitnesses(vance, pr).map((c) => c.id)).toEqual(["ruth"]);
+    interview(pr, "teo");
+    expect(eligibleDefenseWitnesses(vance, pr).map((c) => c.id).sort()).toEqual(["ruth", "teo"]);
+  });
+  it("prosecution witnesses and unfound people can't be listed; at most 3", () => {
+    const { pr } = setup();
+    expect(fileWitnessList(vance, pr, ["briggs"])).toMatch(/interviewed/);
+    expect(fileWitnessList(vance, pr, ["teo"])).toMatch(/interviewed/);
+    pr.contacts = ["teo", "priya"];
+    interview(pr, "teo"); interview(pr, "priya");
+    expect(fileWitnessList(vance, pr, ["ruth", "teo", "priya", "doyle"])).toMatch(/at most 3/);
+    expect(fileWitnessList(vance, pr, ["ruth", "teo", "priya"])).toBeNull();
+    expect(pr.defenseWitnesses).toEqual(["ruth", "teo", "priya"]);
+  });
+  it("a reluctant witness needs a subpoena; the client never does", () => {
+    const { pr } = setup();
+    pr.attitudes.priya = -1; pr.attitudes.ruth = -2;
+    expect(needsSubpoena(vance, pr, "priya")).toBe(true);
+    expect(needsSubpoena(vance, pr, "ruth")).toBe(false);
+  });
+  it("testimony to a known helpful fact counts once", () => {
+    const { pr } = setup();
+    pr.foundFacts.push("f_grab");
+    const s0 = caseStrength(vance, pr);
+    expect(admitFact(vance, pr, "teo", "f_grab")).toBe(true);
+    expect(admitFact(vance, pr, "teo", "f_grab")).toBe(false);
+    expect(admitFact(vance, pr, "teo", "f_took")).toBe(false); // hurts the defense: not admitted
+    expect(caseStrength(vance, pr)).toBe(s0 - 3);
+  });
+  it("if the client testifies, the People's cross brings out what hurts her", () => {
+    const { pr } = setup();
+    const s0 = caseStrength(vance, pr);
+    const plan = prosecutionCross(vance, pr, "ruth", fixed(roll(20)));
+    expect(plan.harmful.map((f) => f.id)).toEqual(["f_took"]);
+    expect(plan.impeached).toBe(false);
+    expect(pr.foundFacts).toContain("f_took");
+    expect(caseStrength(vance, pr)).toBe(s0 + 8);
+    expect(prosecutionCross(vance, pr, "ruth").harmful).toEqual([]); // once only
+    expect(harmInCourt(vance, pr, "ruth", "f_took")).toBe(false);
+  });
+  it("a witness who cracks on cross loses part of what they gave", () => {
+    const { pr } = setup();
+    scoreDirect(pr, "teo", 5); // −6 to the People's case
+    const s1 = caseStrength(vance, pr);
+    const plan = prosecutionCross(vance, pr, "teo", fixed(roll(2)));
+    expect(plan.dice?.success).toBe(false);
+    expect(plan.impeached).toBe(true);
+    expect(caseStrength(vance, pr)).toBe(s1 + 3);
+    expect(pr.juryMood).toBe(-1);
+    expect(pr.testimony?.teo.done).toBe(true);
+  });
+  it("a direct exam starts with its question budget", () => {
+    const { pr } = setup();
+    const conv = startConversation(vance, pr, "teo", "direct");
+    expect(typeof conv !== "string" && conv.questionsLeft).toBe(5);
+  });
+});

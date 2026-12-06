@@ -54,6 +54,7 @@ export interface Character {
   interviewCost?: number;       // time blocks; default 1 (client = 0)
   hidden?: boolean;             // not in the DA's packet: the player must find them
   findHint?: string;            // what kind of request would turn them up
+  weakness?: string;            // what the prosecution attacks if the defense calls them (never shown before)
 }
 
 export interface Lead {
@@ -125,7 +126,8 @@ export type Speaker =
   | { kind: "character"; id: string }
   | { kind: "voice"; skill: Skill }
   | { kind: "system" }
-  | { kind: "dice" };
+  | { kind: "dice" }
+  | { kind: "counsel" };          // the prosecutor examining a witness
 
 export interface Line {
   speaker: Speaker;
@@ -153,7 +155,7 @@ export interface LegalDoc {
 export interface Conversation {
   id: string;                   // "<characterId>:<n>"
   characterId: string;
-  context: "intake" | "interview" | "cross";
+  context: "intake" | "interview" | "cross" | "direct"; // cross: a People's witness; direct: a defense witness
   lines: Line[];
   questionsLeft?: number;       // cross-examination budget
 }
@@ -179,7 +181,10 @@ export interface CaseProgress {
   conversations: Conversation[];
   docs: LegalDoc[];
   log: DiceResult[];
-  trialStep?: "opening" | "cross" | "closing" | "done";
+  trialStep?: "list" | "opening" | "cross" | "defense" | "closing" | "done";
+  defenseWitnesses?: string[];                // filed witness list (disclosed to the People)
+  testimony?: Record<string, Testimony>;      // defense witnesses who took the stand
+  admitted?: string[];                        // defense facts put before the jury in testimony
   crossDone: string[];
   contacts?: string[];                        // hidden characters the player has found
   statements?: Statement[];                   // testimony recorded during interviews
@@ -189,6 +194,16 @@ export interface CaseProgress {
   openingPromises?: { claim: string; contradicts: boolean }[]; // opening claims the evidence must later back up                    // evaluator commentary on the closing, shown after the verdict                       // 0 = clean; each bluff the prosecution catches costs 1
   investigations?: Investigation[];
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
+}
+
+/** How a defense witness did on the stand. */
+export interface Testimony {
+  directScore?: number;
+  shift: number;                // net change to the prosecution's case from this witness
+  harmful: string[];            // damaging fact ids that came out on the People's cross
+  impeached?: boolean;          // the People's attack on their credibility landed
+  dice?: DiceResult;
+  done: boolean;
 }
 
 /** Something a character said on the record. It is testimony, not ground truth. */

@@ -111,6 +111,14 @@ export class MockAgent implements Agent {
     if (role === "investigator") { const id = o.mock?.factIds?.[0]; return (id ? { kind: "lead", id, narration: "Offline: you send a subpoena and wait." } : { kind: "none", plausible: true, narration: "Offline: nothing turns up." }) as T; }
     if (role === "motion") return { matchedId: o.mock?.factIds?.[0] ?? null, title: "Defense motion (offline)", rule: "Miranda", bar: 2, bar_reason: "Offline: a question-first interrogation is a strong Miranda/Seibert claim." } as T;
     if (role === "promises") return { kept: [false, false, false] } as T;
+    if (role === "people-direct") return { exchanges: [
+      { q: "Please tell the jury your job.", a: "(Offline) I do what my title says. I was working that night." },
+      { q: "What did you see?", a: "(Offline) What's in the report. She walked out without paying." },
+      { q: "What happened next?", a: "(Offline) Things got physical at the door." }] } as T;
+    if (role === "people-cross") return { exchanges: [
+      { q: "(Offline) You're friends with the defendant, aren't you?", a: "(Offline) I know her. That doesn't change what I saw." },
+      { q: "(Offline) And you only looked up after the shout?", a: "(Offline) I looked up in time." }] } as T;
+    if (role === "leading") return { leading: /^(isn'?t|didn'?t|wasn'?t|you saw|so you)/i.test(String(_input).split('"""')[1] ?? ""), why: "Offline rule: starts like a leading question." } as T;
     if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
     return { line: "(placeholder)" } as T;
   }

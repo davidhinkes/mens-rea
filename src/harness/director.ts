@@ -2,8 +2,9 @@
 // tools to character agents, and turns model output back into engine actions.
 // See docs/design.md "Harness". The engine stays the source of truth.
 import {
-  addLine, adjustAttitude, boardItems, factsKnownBy, hiddenCharacters, knownCharacters, priorLines, recordStatement, tryReveal,
-  type InvestigationDecision, type MotionClass,
+  addLine, adjustAttitude, admitFact, boardItems, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
+  prosecutionFileText, recordStatement, tryReveal,
+  type CrossPlan, type InvestigationDecision, type MotionClass,
 } from "../engine/game";
 import { BACKSTORIES, LEGAL_CODE, SKILL_INFO } from "../engine/rules";
 import type { Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Line, MotionDef, Skill } from "../engine/types";
@@ -28,6 +29,7 @@ function lineToMsg(cf: CaseFile, career: Career, l: Line, selfId: string): Msg |
   if (l.speaker.kind === "player") return { role: "user", content: `${career.name}: ${l.text}` };
   if (l.speaker.kind === "character" && l.speaker.id === selfId) return { role: "assistant", content: l.text };
   if (l.speaker.kind === "character") return { role: "user", content: `(${charName(cf, l.speaker.id)} said: ${l.text})` };
+  if (l.speaker.kind === "counsel") return { role: "user", content: `(${cf.prosecutor.name}, for the People, asked: ${l.text})` };
   return null; // inner voices, dice and system notes are the player's private business
 }
 
@@ -36,7 +38,9 @@ export type TurnEvent =
   | { kind: "refused"; dice?: DiceResult }
   | { kind: "attitude"; delta: number; value: number }
   | { kind: "choices"; options: string[] }
-  | { kind: "statement"; text: string };
+  | { kind: "statement"; text: string }
+  | { kind: "admitted"; fact: Fact }
+  | { kind: "harm"; fact: Fact };
 
 /** One character reply to the player's line. Appends both lines to the conversation. */
 export async function characterTurn(
@@ -44,7 +48,8 @@ export async function characterTurn(
   playerLine: string, onText: (t: string) => void, onEvent: (e: TurnEvent) => void,
 ): Promise<{ text: string; choices?: string[] }> {
   const ch = cf.characters.find((c) => c.id === conv.characterId)!;
-  const inCourt = conv.context === "cross";
+  const inCourt = conv.context === "cross" || conv.context === "direct";
+  const onDirect = conv.context === "direct";
   addLine(conv, { kind: "player" }, playerLine);
   if (inCourt && conv.questionsLeft !== undefined) conv.questionsLeft--;
 
@@ -60,12 +65,18 @@ export async function characterTurn(
     `THE CASE: ${cf.title}. Charge: ${cf.charge.name}. ${cf.setting}`,
     `WHO YOU ARE: ${ch.personality}\nHOW YOU TALK: ${ch.voice}\nWHAT YOU WANT: ${ch.wants}\nWHAT YOU'RE RELUCTANT ABOUT: ${ch.hides}`,
     `YOUR ATTITUDE toward the lawyer: ${attitudeWord(pr.attitudes[ch.id] ?? 0)}. The lawyer is ${career.name}, a defense attorney representing ${charName(cf, cf.clientId)}. Locally known as "${backstory.name}": ${backstory.tagline}`,
-    inCourt
-      ? `SCENE: You are on the witness stand in LA County Superior Court, ${cf.judge.name} presiding, being cross-examined by the defense. Answer the question asked, briefly (1-3 sentences). You are a ${ch.side} witness.`
+    onDirect
+      ? `SCENE: You are on the witness stand in LA County Superior Court, ${cf.judge.name} presiding. The DEFENSE called you, so this is direct examination by ${career.name}, the defense lawyer${ch.id === cf.clientId ? " (your own lawyer: you chose to testify in your own defense)" : ""}. Tell the jury what you know, in your own words, briefly (1-3 sentences per answer). The People will cross-examine you after. ${(pr.attitudes[ch.id] ?? 0) < 0 && ch.id !== cf.clientId ? "You're here under subpoena and not happy about it: answer, but grudgingly." : ""}`
+    : inCourt
+      ? `SCENE: You are on the witness stand in LA County Superior Court, ${cf.judge.name} presiding, being cross-examined by the defense. The People already examined you on direct (see the earlier questions). Answer the question asked, briefly (1-3 sentences). You are a ${ch.side} witness. Stay consistent with what you said on direct unless pressed into admitting otherwise.`
       : conv.context === "intake"
         ? "SCENE: First meeting with your lawyer in a cramped office above a bait shop on 22nd Street, fog against the window."
         : `SCENE: The defense lawyer has come to talk to you before trial. You can end the conversation if pushed too hard.`,
-    avail.length ? `THINGS YOU CAN SAY if relevant (in your own words, only when it fits):\n${avail.map((f) => `- ${f.text}`).join("\n")}` : "",
+    avail.length
+      ? onDirect
+        ? `THINGS YOU CAN SAY if the question calls for it (in your own words). On the stand, call reveal_fact with the id BEFORE you tell the jury one of these, so it goes on the record:\n${avail.map((f) => `- id ${f.id}: ${f.text}`).join("\n")}`
+        : `THINGS YOU CAN SAY if relevant (in your own words, only when it fits):\n${avail.map((f) => `- ${f.text}`).join("\n")}`
+      : "",
     guarded.length
       ? `THINGS YOU KNOW BUT GUARD (you don't volunteer these). If the lawyer presses on one of these topics with a real question, call reveal_fact with its id to see whether you open up; follow what the tool says:\n${guarded.map((f) => `- id ${f.id}: about ${f.topic}`).join("\n")}`
       : "",
@@ -93,7 +104,15 @@ export async function characterTurn(
       inputSchema: { type: "object", properties: { fact_id: { type: "string" } }, required: ["fact_id"] },
       execute: (i) => {
         const r = tryReveal(cf, pr, career, ch.id, String(i.fact_id ?? ""), inCourt);
-        if (r.ok && r.fact) { onEvent({ kind: "fact", fact: r.fact, isNew: !!r.isNew, dice: r.dice }); return { allowed: true, fact: r.fact.text, instruction: r.reason }; }
+        if (r.ok && r.fact) {
+          // On direct, a helpful fact the witness tells the jury counts as testimony, once.
+          if (onDirect && r.fact.helpsDefense) {
+            if (r.isNew) noteCourtReveal(pr, ch.id, r.fact.id);
+            else if (admitFact(cf, pr, ch.id, r.fact.id)) onEvent({ kind: "admitted", fact: r.fact });
+          } else if (onDirect && harmInCourt(cf, pr, ch.id, r.fact.id)) onEvent({ kind: "harm", fact: r.fact });
+          onEvent({ kind: "fact", fact: r.fact, isNew: !!r.isNew, dice: r.dice });
+          return { allowed: true, fact: r.fact.text, instruction: r.reason };
+        }
         if (r.dice) onEvent({ kind: "refused", dice: r.dice });
         return { allowed: false, instruction: r.reason };
       },
@@ -166,7 +185,7 @@ export interface Score {
   law_notes: string;
 }
 
-export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "closing" | "advice";
+export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice";
 
 export async function evaluate(
   agent: Agent, cf: CaseFile, pr: CaseProgress, kind: ArgumentKind, what: string, argument: string,
@@ -223,6 +242,73 @@ Reply with only JSON:
   }
 }
 
+// ---------- trial: the People's examinations ----------
+
+export interface Exchange { q: string; a: string; }
+
+function exchanges(x: unknown, max: number): Exchange[] {
+  const list = Array.isArray((x as { exchanges?: unknown })?.exchanges) ? (x as { exchanges: unknown[] }).exchanges : [];
+  return list.map((e) => ({ q: String((e as Exchange)?.q ?? "").trim(), a: String((e as Exchange)?.a ?? "").trim() }))
+    .filter((e) => e.q && e.a).slice(0, max);
+}
+
+/**
+ * The People's direct examination of their own witness, before the defense crosses. It may only
+ * cover what the DA's file says; the witness's guarded topics stay out of it.
+ */
+export async function peopleDirect(agent: Agent, cf: CaseFile, pr: CaseProgress, witnessId: string): Promise<Exchange[]> {
+  const w = cf.characters.find((c) => c.id === witnessId)!;
+  const avoid = factsKnownBy(cf, w.id).filter((f) => !pr.foundFacts.includes(f.id)).map((f) => f.topic);
+  const prompt = `Mens Rea, a California legal drama. ${WORLD}
+
+${cf.title}. Charge: ${pr.chargeReduced && cf.lesserCharge ? cf.lesserCharge.name : cf.charge.name}.
+THE PEOPLE'S CASE FILE (the only facts the prosecution has):
+${prosecutionFileText(cf)}
+${pr.suppressed.length ? `SUPPRESSED by the court, must not be mentioned: ${pr.suppressed.map((id) => cf.evidence.find((e) => e.id === id)?.name).join("; ")}` : ""}
+
+Write the direct examination of the People's witness ${w.name} (${w.role}; ${w.personality}; talks like this: ${w.voice}) by ${cf.prosecutor.name} (${cf.prosecutor.style}).
+- 4 to 6 short question-and-answer exchanges, in order: who they are, what they did or saw, the key moment, and a closing question that lands the People's point.
+- Open, non-leading questions (it's direct examination). Answers in the witness's own voice, 1-3 sentences.
+- Only facts in the People's case file above, as this witness would know them. No new evidence, names, times or documents.
+${avoid.length ? `- The witness steers clear of these topics (they won't bring them up): ${avoid.join("; ")}.` : ""}
+Reply with only JSON: {"exchanges": [{"q": "question", "a": "answer"}]}`;
+  try { return exchanges(await agent.json(prompt, { tier: TIER.narration, mock: { role: "people-direct" } }), 6); }
+  catch { return [{ q: `Please tell the jury what you saw.`, a: "I saw what's in my report. That's all I have to say." }]; }
+}
+
+/** Is a question on direct examination leading (suggesting its own answer)? EC 767. */
+export async function isLeading(agent: Agent, question: string): Promise<{ leading: boolean; why: string }> {
+  const prompt = `Rule on a California evidence objection (Evidence Code 767: leading questions are not allowed on direct examination).
+A question is LEADING if it suggests the answer the lawyer wants: "Isn't it true that...", "You saw him grab her, didn't you?", "The floor was wet, right?", "Did he grab your collar and pull you back?" when the witness hasn't said so.
+NOT leading: open questions (what, where, when, who, how, why, describe, tell the jury, what happened next), neutral yes/no questions on background or on something the witness already said ("Were you working that night?", "You said you heard a shout. What did you do then?").
+Question on direct: """${question.slice(0, 600)}"""
+Reply with only JSON: {"leading": true|false, "why": "max 12 words"}`;
+  try {
+    const r = await agent.json<{ leading?: boolean; why?: string }>(prompt, { tier: TIER.narration, mock: { role: "leading" } });
+    return { leading: !!r.leading, why: String(r.why ?? "") };
+  } catch { return { leading: false, why: "" }; }
+}
+
+/** The People cross-examine a defense witness. The engine already decided what comes out and whether it lands. */
+export async function peopleCross(agent: Agent, cf: CaseFile, pr: CaseProgress, witnessId: string, plan: CrossPlan, direct: string): Promise<Exchange[]> {
+  const w = cf.characters.find((c) => c.id === witnessId)!;
+  const isClient = w.id === cf.clientId;
+  const prompt = `Mens Rea, a California legal drama. ${WORLD}
+
+${cf.title}. The defense called ${w.name} (${w.role}; ${w.personality}; talks like this: ${w.voice})${isClient ? ", the defendant, who chose to testify" : ""}.
+THE DEFENSE'S DIRECT EXAMINATION:
+${direct.slice(0, 3000)}
+
+Write ${cf.prosecutor.name}'s cross-examination (${cf.prosecutor.style}): 2 to 4 short exchanges, leading questions as on real cross.
+THE GAME HAS ALREADY DECIDED WHAT HAPPENS (follow it exactly, add nothing else):
+${plan.harmful.length ? `- The prosecutor gets the witness to admit, truthfully: ${plan.harmful.map((f) => f.text).join(" / ")}` : "- No damaging admissions come out."}
+${plan.weakness ? `- The prosecutor attacks the witness's credibility on this point: ${plan.weakness}. ${plan.impeached ? "The attack LANDS: the witness gets flustered, concedes it, or contradicts themselves a little." : "The attack FAILS: the witness stays calm and answers it well."}` : "- No real attack on credibility; keep it brief."}
+- No new evidence, documents, names or events beyond the direct examination, the points above, and the People's file.
+Reply with only JSON: {"exchanges": [{"q": "question", "a": "answer"}]}`;
+  try { return exchanges(await agent.json(prompt, { tier: TIER.narration, mock: { role: "people-cross" } }), 4); }
+  catch { return [{ q: "Nothing further? Then I'll be brief. You want this jury to believe you?", a: "I told the truth." }]; }
+}
+
 // ---------- narration ----------
 
 export async function narrateRuling(agent: Agent, cf: CaseFile, m: MotionDef, argument: string, granted: boolean) {
@@ -273,6 +359,7 @@ Follow the EXACT JSON structure of the example below (same keys and types). Requ
 - 7-10 facts. Each fact has a non-spoiling "topic". At least 4 facts help the defense and undercut evidence or support a motion; 1-2 facts hurt the client (helpsDefense false), e.g. a partial admission, creating a moral dilemma. Facts are known by characters (ids) or by leads ("lead:<lead id>"). Use unlock conditions: attitude thresholds (0-2), skill checks (dc 10-16, skills: precedent, rhetoric, suspicion, empathy, composure, memory, conscience, ambition), or "shown" ids.
 - 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu).
 - Mark characters who are NOT in the police report as "hidden": true with a "findHint" (what the lawyer would ask to find them). At least one useful witness should be hidden. Prosecution witnesses and the client are not hidden.
+- Give the client and every non-prosecution character a "weakness": the one point the prosecutor would attack if the defense calls them to testify (bias, a bad vantage point, a grudge, something they did wrong). One sentence. Facts the client knows that hurt them ("helpsDefense": false) also come out if the client testifies, which should make putting them on the stand a real dilemma.
 - 2-4 motions citing rule ids from the list above (real California procedure: PC 1538.5 suppression, Miranda, PC 995, Trombetta, in limine under EC 352/1101/1103, etc.), each with supportedBy fact ids and effects (suppress/strength/reduce_charge/jury). Only use reduce_charge if there is a lesserCharge.
 - 3-4 plea tiers sorted by minStrength descending, last minStrength 0, ratings 0..3.
 - "truth" is the full hidden story; the client may or may not be guilty (about half are guilty of something).

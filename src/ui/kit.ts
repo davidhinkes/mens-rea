@@ -38,8 +38,11 @@ export function richText(text: string): Node {
 }
 
 export function toast(msg: string, ms = 2600) {
+  // Toasts stack above the bottom tabs instead of covering titles or each other.
+  let box = document.getElementById("toasts");
+  if (!box) { box = h("div", { id: "toasts" }); document.body.appendChild(box); }
   const t = h("div", { class: "toast", role: "status" }, msg);
-  document.body.appendChild(t);
+  box.appendChild(t);
   setTimeout(() => t.remove(), ms);
 }
 

@@ -28,7 +28,8 @@
       "startAttitude": 0,
       "dockSide": true,
       "portraitSeed": 11,
-      "interviewCost": 0
+      "interviewCost": 0,
+      "weakness": "Ruth walked out of the store with unpaid antibiotics in her coat, and anything she says about the guard can sound like an excuse for that."
     },
     {
       "id": "briggs",
@@ -72,7 +73,8 @@
       "dockSide": true,
       "portraitSeed": 41,
       "hidden": true,
-      "findHint": "asking who else was working or in the store that night, staff on shift, other witnesses, or who mopped/cleaned the floor"
+      "findHint": "asking who else was working or in the store that night, staff on shift, other witnesses, or who mopped/cleaned the floor",
+      "weakness": "Teo was stocking the next aisle over and only looked up when he heard the shout, and he openly likes Ruth."
     },
     {
       "id": "priya",
@@ -87,7 +89,8 @@
       "startAttitude": -1,
       "portraitSeed": 53,
       "hidden": true,
-      "findHint": "asking for the store manager, whoever is in charge of the store, who handles the security cameras or footage, or store management"
+      "findHint": "asking for the store manager, whoever is in charge of the store, who handles the security cameras or footage, or store management",
+      "weakness": "Priya erased the aisle 4 footage herself, so she's admitting her own misconduct and has every reason to put the blame on Briggs."
     }
   ],
   "evidence": [

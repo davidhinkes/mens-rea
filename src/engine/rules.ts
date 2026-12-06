@@ -17,6 +17,8 @@ export const LEGAL_CODE: Rule[] = [
   { id: "4th Am / PC 1538.5", title: "Unlawful search and seizure", text: "Evidence from a search or seizure without a warrant, valid consent, probable cause or another exception is suppressed on a PC 1538.5 motion." },
   { id: "Brady", title: "Brady v. Maryland (1963); PC 1054.1", text: "The prosecution must disclose evidence favorable to the defense, including evidence that impeaches its witnesses." },
   { id: "Trombetta", title: "California v. Trombetta (1984); Arizona v. Youngblood (1988)", text: "When potentially useful evidence is lost or destroyed in bad faith, the court may impose sanctions, including instructing the jury it may infer the evidence would have favored the defense." },
+  { id: "PC 1054.3", title: "Reciprocal discovery", text: "The defense must disclose to the prosecution the names of the witnesses it intends to call at trial (other than the defendant) and their relevant statements, at least 30 days before trial (PC 1054.7)." },
+  { id: "5th Am", title: "Right not to testify; Griffin v. California (1965)", text: "A defendant cannot be forced to testify, and the prosecution may not comment on the choice to stay silent. A defendant who does testify can be cross-examined like any witness." },
   // Evidence Code
   { id: "EC 1200", title: "Hearsay", text: "An out-of-court statement offered to prove the truth of what it says is inadmissible unless an exception applies." },
   { id: "EC 352", title: "Undue prejudice", text: "The court may exclude evidence whose probative value is substantially outweighed by the danger of undue prejudice, confusion or wasted time." },
@@ -100,3 +102,8 @@ export const MOTION_BASE_DC = 10;
 export const MOTION_UNSUPPORTED_PENALTY = 8;
 export const COURT_REVEAL_STRENGTH = 5;
 export const CROSS_QUESTIONS = 4;
+export const DIRECT_QUESTIONS = 5;        // the defense examines its own witness
+export const MAX_DEFENSE_WITNESSES = 3;
+export const ADMIT_STRENGTH = 3;          // a helpful finding put before the jury in testimony
+export const HARM_IN_COURT = 8;           // a damaging fact the People bring out on cross
+export const IMPEACH_DC = 12;             // a defense witness holding up under cross (+ case difficulty)

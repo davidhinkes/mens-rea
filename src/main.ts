@@ -3,14 +3,18 @@ import vanceJson from "../content/cases/vance.json";
 import {
   acceptPlea, addDoc, addLine, applyInvestigation, boardItems, brokenPromises, caseStrength, challengeClaims, type ClaimCheck, clientFollows, closeCase, counterPlea,
   evidenceWeight, fileMotion, knownCharacters, legalBar, motionForClass, motionMods, motionTarget, BAR_WORDS, newCareer, newProgress,
-  pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreOpening, setPhase,
+  pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreDirect, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
+  eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, prosecutionCross,
 } from "./engine/game";
-import { BACKSTORIES, MIN_WINNING_SCORE, SCORE_MOD, SKILL_INFO } from "./engine/rules";
+import { BACKSTORIES, MAX_DEFENSE_WITNESSES, MIN_WINNING_SCORE, SCORE_MOD, SKILL_INFO } from "./engine/rules";
 import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type CaseProgress, type Conversation, type Line, type Skill } from "./engine/types";
 import { validateCase } from "./engine/validate";
 import { AgentError, getAgent, type Agent } from "./harness/agent";
-import { characterTurn, classifyMotion, cleanReply, evaluate, generateCase, innerVoice, investigate, narrateRuling, promisesKept, speak, type ArgumentKind, type Score } from "./harness/director";
+import {
+  characterTurn, classifyMotion, cleanReply, evaluate, generateCase, innerVoice, investigate, isLeading, narrateRuling, peopleCross, peopleDirect,
+  promisesKept, speak, type ArgumentKind, type Exchange, type Score,
+} from "./harness/director";
 import { openStore, ServerStore, setPlayerId, validPlayerId, type Store } from "./store/store";
 import { ApiAgent, accessCode, apiHeaders, serverHealth, setAccessCode, type Health } from "./harness/api";
 import { diceLine, h, portrait, richText, showDice, startRain, toast } from "./ui/kit";
@@ -321,7 +325,7 @@ function motionsView() {
   const left = max - filed.length;
   return h("div", { class: "stack" },
     h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions, in your own words. Plain English is fine.`),
-    filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp" }, d.body.includes("GRANTED") ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
+    filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp inline" }, d.body.includes("ORDER: GRANTED") ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
     left > 0
       ? h("div", { class: "frame stack" }, h("div", { class: "section-title", style: { margin: 0 } }, `File a motion (${left} left)`),
         composer("Your motion", "File the motion", async (text, out) => {
@@ -330,38 +334,41 @@ function motionsView() {
             classifyMotion(agent, c, p, text),
             evaluate(agent, c, p, "motion", "A defense pretrial motion of the lawyer's own design. Judge whether it asks for a real remedy, gives a sound legal reason (plain words are fine), and is backed by the case notes.", text),
           ]);
-          const sc2 = await checkBluffs(sc, "motion");
+          // One hearing, one ruling: the People respond (calling out anything off the record),
+          // the court shows what it takes to win, then rules. The only roll the player watches is the judge's.
+          const hearing = h("div", { class: "stack" });
+          out.replaceChildren(hearing);
+          const sc2 = await checkBluffs(sc, "motion", hearing);
           const m = motionForClass(c, p, mc);
           const bar = legalBar(c, p, m, mc.bar);
           const dc = motionTarget(p, career!, bar, sc2.score);
           const bonus = motionMods(career!, m).reduce((n, x) => n + x.value, 0);
           const need = Math.max(2, Math.min(20, dc - bonus));
           const canWin = sc2.score >= MIN_WINNING_SCORE;
-          const assess = h("div", { class: "frame stack assess" },
+          hearing.prepend(h("div", { class: "frame stack assess" },
             h("div", null, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name)),
             h("div", { class: "bars" },
               h("div", null, h("div", { class: "lbl" }, "Legal bar"), h("div", { class: "val" }, `${BAR_WORDS[bar]} (${bar}/5)`)),
               h("div", { class: "vs" }, "vs"),
               h("div", null, h("div", { class: "lbl" }, "Your argument"), h("div", { class: "val" }, `${SCORE_WORDS[sc2.score]} (${sc2.score}/5)`))),
             mc.barReason ? h("p", { class: "small muted", style: { margin: 0 } }, mc.barReason) : null,
-            h("div", { class: "need" }, canWin ? `You need ${need} or better on the d20` : "Too weak to win: the court won't grant it"));
-          out.replaceChildren(assess);
-          const go = h("button", { class: "wide" }, "Roll") as HTMLButtonElement;
-          out.append(go);
-          await new Promise<void>((r) => go.addEventListener("click", () => { go.remove(); r(); }));
+            h("div", { class: "need" }, canWin ? `You need ${need} or better on the d20` : "Too weak to win: the court won't grant it")));
           const dice = fileMotion(c, p, career!, m, sc2.score, bar);
           save();
+          const nar = narrateRuling(agent, c, m, text, dice.success); // written while the die rolls
+          const wait = h("p", { class: "thinking" }, `${c.judge.name} rules`);
+          hearing.append(wait);
+          await new Promise((r) => setTimeout(r, 1400)); // a beat to read the numbers
           await showDice(dice);
-          const wait = h("p", { class: "thinking" }, "The prosecutor responds");
-          out.append(wait);
-          const nar = await narrateRuling(agent, c, m, text, dice.success);
+          const n = await nar;
           wait.remove();
           const effect = dice.success ? effectText(m) : "No change.";
+          const ruling = `${c.prosecutor.name}: ${n.prosecutor}\n\n${c.judge.name}: ${n.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`;
           addDoc(p, "motion", m.name, `${text}\n\n— Commentary —\n${critiqueText(sc2)}`);
-          addDoc(p, "ruling", `Ruling: ${m.name}`, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`);
+          addDoc(p, "ruling", `Ruling: ${m.name}`, ruling);
           save();
-          out.append(h("div", { class: "paper" }, h("span", { class: "stamp" }, dice.success ? "GRANTED" : "DENIED"), h("h3", null, "Ruling"),
-            h("div", { class: "typed" }, `${c.prosecutor.name}: ${nar.prosecutor}\n\n${c.judge.name}: ${nar.judge}\n\nORDER: ${dice.success ? "GRANTED" : "DENIED"}. ${effect}`)),
+          hearing.append(h("div", { class: "paper" }, h("span", { class: "stamp inline" }, dice.success ? "GRANTED" : "DENIED"), h("h3", null, "Ruling"),
+            h("div", { class: "typed" }, ruling)),
             commentaryPanel(sc2, "motion"),
             h("button", { class: "small", onclick: () => rerender() }, "Back to motions"));
         }))
@@ -397,7 +404,7 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n
 type Checked = Score & { challenges?: ClaimCheck[]; original?: number };
 
 /** Let the prosecution try to call out claims that aren't in the record. */
-async function checkBluffs(sc: Score, kind: ArgumentKind): Promise<Checked> {
+async function checkBluffs(sc: Score, kind: ArgumentKind, inline?: HTMLElement): Promise<Checked> {
   const c = cf(), p = pr!;
   if (!sc.claims_outside_record?.length || kind === "advice") return sc;
   const r = challengeClaims(c, p, career!, sc.claims_outside_record, sc.score);
@@ -405,20 +412,28 @@ async function checkBluffs(sc: Score, kind: ArgumentKind): Promise<Checked> {
     : kind === "cross" ? `"Objection. Assumes facts not in evidence." "Sustained."`
     : kind === "counter" ? `"Nice try. Show me where that's in the file."` : `"The People object: nothing in the record supports that."`;
   for (const x of r.results) {
-    if (x.dice) await showDice(x.dice, x.caught ? `${c.prosecutor.name}: ${callOut} Your claim: “${x.claim}”` : `The prosecution lets it pass: “${x.claim}”`);
-    else toast(`${c.prosecutor.name}: ${callOut} That contradicts the record: “${x.claim}”`, 5000);
+    const msg = x.caught
+      ? `${c.prosecutor.name}: ${callOut} ${x.dice ? "Your claim" : "That contradicts the record"}: “${x.claim}”`
+      : `The prosecution lets it pass: “${x.claim}”`;
+    if (inline) {
+      // Shown in the flow of the hearing, not as a separate roll the player has to sit through.
+      inline.append(h("div", { class: `line system ${x.caught ? "bad" : ""}` }, msg), x.dice ? diceLine(x.dice) : "");
+    } else if (x.dice) await showDice(x.dice, msg);
+    else toast(msg, 5000);
   }
   save();
   return { ...sc, score: r.score, challenges: r.results, original: sc.score };
 }
 
 function scoreEffect(sc: Score, kind: ArgumentKind) {
-  const mod = SCORE_MOD[sc.score] ?? 0, shift = (sc.score - 3) * 3;
+  // shift: change to the prosecution's case (a good argument lowers it)
+  const mod = SCORE_MOD[sc.score] ?? 0, shift = -(sc.score - 3) * 3;
   if ((kind === "motion" || kind === "counter") && sc.score < MIN_WINNING_SCORE) return "Too weak to win, whatever the die says.";
   if (kind === "motion") return `${signed(mod)} to the judge's roll on this motion.`;
   if (kind === "counter") return `${signed(mod)} to your counteroffer roll.`;
   if (kind === "opening") return `Jury mood ${signed(Math.max(-2, Math.min(2, sc.score - 3)))}, and the prosecution's case ${signed(shift)}.${sc.claims_outside_record?.length ? " Anything you promised that your evidence doesn't back up can be thrown back at you in the prosecution's closing." : ""}`;
   if (kind === "cross") return `The prosecution's case ${signed(shift)}.`;
+  if (kind === "direct") return `The prosecution's case ${signed(shift)} from how you examined the witness. What the People's cross did is shown above.`;
   if (kind === "closing") return `${signed(mod)} to the jury's roll, and the prosecution's case ${signed(shift * 2)} (closings count double).`;
   return "";
 }
@@ -503,7 +518,7 @@ async function advise(take: boolean) {
   const c = cf(), p = pr!, cl = client(c);
   if (!take) {
     addDoc(p, "note", "Plea rejected", `On counsel's advice, ${cl.name} rejected the prosecution's offer. The case goes to trial.`);
-    p.trialStep = "opening"; setPhase(p, "trial"); save(); rerender(); window.scrollTo(0, 0);
+    p.trialStep = "list"; setPhase(p, "trial"); save(); rerender(); window.scrollTo(0, 0);
     return;
   }
   const f = clientFollows(c, p, career!);
@@ -513,7 +528,7 @@ async function advise(take: boolean) {
     addDoc(p, "verdict", "Plea entered", `${cl.name} pleads guilty on the following terms: ${p.result!.text}`);
   } else {
     addDoc(p, "note", "Client refused the plea", `${cl.name} refused the prosecution's offer against counsel's advice. The case goes to trial.`);
-    p.trialStep = "opening"; setPhase(p, "trial");
+    p.trialStep = "list"; setPhase(p, "trial");
   }
   save(); rerender(); window.scrollTo(0, 0);
 }
@@ -523,6 +538,7 @@ async function advise(take: boolean) {
 function trialView() {
   const c = cf(), p = pr!;
   const step = p.trialStep ?? "opening";
+  if (step === "list") return witnessListView(() => { p.trialStep = "opening"; });
   if (step === "opening") {
     return h("div", { class: "stack" },
       h("p", null, `Courtroom 3, ${c.judge.name} presiding. Twelve tired Los Angeles County jurors in the box. ${c.prosecutor.name} has opened for the prosecution.`),
@@ -542,11 +558,26 @@ function trialView() {
   if (step === "cross") {
     const wits = c.characters.filter((x) => x.testifies);
     return h("div", null,
-      h("p", null, "The People call their witnesses. Each one is yours to cross-examine: four questions, then they step down. What comes out on the stand hits the prosecution harder than anything in discovery."),
+      h("p", null, `The People's case. ${c.prosecutor.name} examines each witness first; you can read that testimony, then cross-examine: four questions, then they step down. What comes out on the stand hits the prosecution harder than anything in discovery.`),
       h("div", { class: "section-title" }, "prosecution witnesses"),
       wits.map((w) => h("div", { class: "item" }, portrait(w.portraitSeed, w.name),
         h("div", null, h("b", null, w.name), h("span", { class: "meta" }, w.role)),
-        h("button", { class: "small", disabled: p.crossDone.includes(w.id), onclick: () => talk(w.id, "cross") }, p.crossDone.includes(w.id) ? "Done" : "Cross-examine"))),
+        h("button", { class: "small", onclick: () => talk(w.id, "cross") }, p.crossDone.includes(w.id) ? "Transcript" : "Take the stand"))),
+      h("button", { class: "wide", style: { marginTop: "22px" }, onclick: () => { p.trialStep = "defense"; save(); rerender(); window.scrollTo(0, 0); } }, "The People rest: the defense case"));
+  }
+  if (step === "defense") {
+    if (!p.defenseWitnesses) return witnessListView(() => { /* stays in the defense case */ });
+    const wits = p.defenseWitnesses.map((id) => c.characters.find((x) => x.id === id)!).filter(Boolean);
+    const t = p.testimony ?? {};
+    return h("div", null,
+      h("p", null, wits.length
+        ? "The defense case. Call your witnesses: you ask open questions (no leading: the People will object), then the prosecution cross-examines them."
+        : "You listed no witnesses. The defense can rest on the weakness of the People's case: the burden is theirs (CALCRIM 220)."),
+      wits.length ? h("div", { class: "section-title" }, "defense witnesses") : null,
+      wits.map((w) => h("div", { class: "item" }, portrait(w.portraitSeed, w.name),
+        h("div", null, h("b", null, w.name), h("span", { class: "meta" }, [w.id === c.clientId ? "your client" : w.role,
+          t[w.id]?.done ? (t[w.id].impeached ? "shaken on cross" : "held up on cross") : needsSubpoena(c, p, w.id) ? "under subpoena" : ""].filter(Boolean).join(" · "))),
+        h("button", { class: "small", onclick: () => talk(w.id, "direct") }, t[w.id]?.done ? "Transcript" : "Call to the stand"))),
       h("button", { class: "wide", style: { marginTop: "22px" }, onclick: () => { p.trialStep = "closing"; save(); rerender(); window.scrollTo(0, 0); } }, "The defense rests: closing argument"));
   }
   return h("div", { class: "stack" },
@@ -583,6 +614,53 @@ function trialView() {
     }));
 }
 
+/** Pick and file the defense witness list (PC 1054.3). */
+function witnessListView(after: () => void) {
+  const c = cf(), p = pr!;
+  const elig = eligibleDefenseWitnesses(c, p);
+  const picked = new Set<string>(p.defenseWitnesses ?? []);
+  const count = h("span", { class: "muted small" });
+  const fileBtn = h("button", { class: "wide" }) as HTMLButtonElement;
+  const refresh = () => {
+    count.textContent = `${picked.size} of ${MAX_DEFENSE_WITNESSES}`;
+    fileBtn.textContent = picked.size ? "File the witness list" : "Call no witnesses";
+  };
+  const row = (w: CaseFile["characters"][number]) => {
+    const btn = h("button", { class: "small ghost", "aria-pressed": "false" }) as HTMLButtonElement;
+    const paint = () => { const on = picked.has(w.id); btn.textContent = on ? "Listed" : "List"; btn.className = on ? "small" : "small ghost"; btn.setAttribute("aria-pressed", String(on)); };
+    btn.onclick = () => {
+      if (picked.has(w.id)) picked.delete(w.id);
+      else if (picked.size >= MAX_DEFENSE_WITNESSES) { toast(`At most ${MAX_DEFENSE_WITNESSES} witnesses.`); return; }
+      else picked.add(w.id);
+      paint(); refresh();
+    };
+    paint();
+    const note = w.id === c.clientId
+      ? `Your client. Testifying is ${w.name.split(" ")[0]}'s right, not a duty (5th Am). If ${w.name.split(" ")[0]} takes the stand, the People can cross-examine about anything relevant.`
+      : needsSubpoena(c, p, w.id) ? "Doesn't want to help you: you'll have to subpoena them, and it'll show on the stand." : "Willing to testify.";
+    return h("div", { class: "item" }, portrait(w.portraitSeed, w.name),
+      h("div", null, h("b", null, w.name), h("span", { class: "meta" }, w.role), h("div", { class: "small muted" }, note)), btn);
+  };
+  fileBtn.onclick = () => {
+    const err = fileWitnessList(c, p, [...picked]);
+    if (err) { toast(err); return; }
+    const names = [...picked].map((id) => c.characters.find((x) => x.id === id)!.name);
+    addDoc(p, "file", "Defense witness list", names.length
+      ? `The defense intends to call: ${names.join("; ")}.\n\nServed on the People under Penal Code 1054.3, with the witnesses' relevant statements.`
+      : "The defense does not intend to call witnesses. It will hold the People to their burden of proof beyond a reasonable doubt.");
+    after(); save(); rerender(); window.scrollTo(0, 0);
+  };
+  refresh();
+  const others = c.characters.filter((x) => x.side !== "prosecution" && x.id !== c.clientId && !elig.includes(x) && (!x.hidden || (p.contacts ?? []).includes(x.id)));
+  return h("div", { class: "stack" },
+    h("div", { class: "section-title" }, "Defense witness list"),
+    h("p", null, `Before trial you tell the People who you'll call: they get the names and what the witnesses told you (Penal Code 1054.3), so they can prepare their cross. You can list up to ${MAX_DEFENSE_WITNESSES}. Only people you've interviewed.`),
+    h("div", null, elig.map(row)),
+    others.length ? h("p", { class: "muted small" }, `Not interviewed, so you can't call them: ${others.map((x) => x.name).join(", ")}.`) : null,
+    h("div", { class: "row" }, h("span", { class: "spacer" }), count),
+    fileBtn);
+}
+
 // ---------- verdict ----------
 
 function verdictView() {
@@ -609,8 +687,9 @@ function verdictView() {
 
 function talk(charId: string, context: Conversation["context"]) {
   const c = cf(), p = pr!;
-  // Resume an open intake chat instead of starting a new one.
-  let conv = context === "intake" ? p.conversations.find((x) => x.characterId === charId && x.context === "intake") : undefined;
+  // Resume an open intake chat, and a witness's one appearance on the stand, instead of starting anew.
+  let conv = context === "intake" || context === "cross" || context === "direct"
+    ? p.conversations.find((x) => x.characterId === charId && x.context === context) : undefined;
   if (!conv) {
     const r = startConversation(c, p, charId, context);
     if (typeof r === "string") { toast(r); return; }
@@ -629,64 +708,89 @@ function streamingText(t: string) {
 function lineEl(c: CaseFile, l: Line): HTMLElement {
   const sp = l.speaker;
   if (sp.kind === "player") return h("div", { class: "line player" }, h("div", { class: "who" }, career!.name), h("div", { class: "txt" }, l.text));
+  if (sp.kind === "counsel") return h("div", { class: "line counsel" }, h("div", { class: "who" }, c.prosecutor.name), h("div", { class: "txt" }, l.text));
   if (sp.kind === "character") { const ch = c.characters.find((x) => x.id === sp.id); return h("div", { class: "line" }, h("div", { class: "who" }, ch?.name ?? "?"), h("div", { class: "txt" }, richText(l.text))); }
   if (sp.kind === "voice") return h("div", { class: "line voice", style: { color: SKILL_INFO[sp.skill].color } }, h("div", { class: "who" }, SKILL_INFO[sp.skill].name), h("div", { class: "txt" }, l.text));
-  const cls = l.text.startsWith("New finding") || l.text.startsWith("On the record") ? "good" : l.text.startsWith("Hurts your client") ? "bad" : "";
+  const cls = l.text.startsWith("New finding") || l.text.startsWith("On the record") || l.text.startsWith("The jury heard") ? "good"
+    : l.text.startsWith("Hurts your client") || l.text.startsWith("Objection") ? "bad" : "";
   return h("div", { class: `line system ${cls}` }, l.text);
 }
+
+const transcriptText = (c: CaseFile, lines: Line[]) => lines.map((l) =>
+  l.speaker.kind === "player" ? `DEFENSE (${career!.name}): ${l.text}`
+  : l.speaker.kind === "counsel" ? `PEOPLE (${c.prosecutor.name}): ${l.text}`
+  : l.speaker.kind === "character" ? `${(c.characters.find((x) => x.id === (l.speaker as { id: string }).id)?.name ?? "WITNESS").toUpperCase()}: ${l.text}`
+  : l.speaker.kind === "system" ? `[${l.text}]` : "").filter(Boolean).join("\n");
 
 function openConversation(conv: Conversation) {
   const c = cf(), p = pr!;
   const ch = c.characters.find((x) => x.id === conv.characterId)!;
-  const inCourt = conv.context === "cross";
+  const onCross = conv.context === "cross", onDirect = conv.context === "direct";
+  const inCourt = onCross || onDirect;
+  const finished = () => (onCross && p.crossDone.includes(ch.id)) || (onDirect && !!p.testimony?.[ch.id]?.done);
   const host = document.getElementById("overlay")!;
   const lines = h("div", { class: "lines", "aria-live": "polite" });
   const quick = h("div", { class: "quick" });
-  const ta = h("textarea", { rows: "2", placeholder: inCourt ? "Your question" : `Say something to ${ch.name.split(" ")[0]}`, "aria-label": "Your line" }) as HTMLTextAreaElement;
+  const ta = h("textarea", { rows: "2", placeholder: onDirect ? "Your question (open: what, when, how...)" : onCross ? "Your question" : `Say something to ${ch.name.split(" ")[0]}`, "aria-label": "Your line" }) as HTMLTextAreaElement;
   const send = h("button", { class: "small" }, inCourt ? "Ask" : "Say it") as HTMLButtonElement;
   const qLeft = h("span", { class: "muted small" });
   const att = h("span", { class: "meta" });
+  // Keep the newest line in view, also when the header or composer changes height.
+  const scroll = () => requestAnimationFrame(() => { lines.scrollTop = lines.scrollHeight; });
   const updateHead = () => {
-    att.textContent = `${ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}`;
-    qLeft.textContent = inCourt ? `${conv.questionsLeft} question${conv.questionsLeft === 1 ? "" : "s"} left` : "";
+    att.textContent = `${onDirect && ch.id === c.clientId ? "your client" : ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}`;
+    qLeft.textContent = finished() ? "Stepped down" : inCourt ? `${conv.questionsLeft} question${conv.questionsLeft === 1 ? "" : "s"} left` : "";
+    scroll();
   };
-  updateHead();
-  const scroll = () => { lines.scrollTop = lines.scrollHeight; };
   const sys = (text: string) => { addLine(conv, { kind: "system" }, text); lines.append(lineEl(c, conv.lines[conv.lines.length - 1])); scroll(); };
-
-  if (!conv.lines.length) {
-    sys(inCourt ? `${ch.name} takes the stand. ${c.judge.name}: "Your witness, counsel."`
-      : conv.context === "intake" ? `${ch.name} sits across your desk, coat still wet from the rain.` : `You find ${ch.name}. They don't look thrilled to see you.`);
-  } else conv.lines.forEach((l) => lines.append(lineEl(c, l)));
+  const lock = () => { ta.disabled = true; send.disabled = true; showBtn.disabled = true; };
 
   let busy = false;
-  let playerTurns = conv.lines.filter((l) => l.speaker.kind === "player").length;
   const close = async () => {
     if (busy) return;
     host.innerHTML = "";
-    if (inCourt && !p.crossDone.includes(ch.id)) {
+    const asked = conv.lines.some((l) => l.speaker.kind === "player");
+    if (onCross && asked && !p.crossDone.includes(ch.id)) {
       p.crossDone.push(ch.id);
-      const asked = conv.lines.filter((l) => l.speaker.kind === "player" || l.speaker.kind === "character")
-        .map((l) => `${l.speaker.kind === "player" ? "DEFENSE" : "WITNESS"}: ${l.text}`).join("\n");
-      if (asked) {
-        toast("The jury takes in the cross-examination...", 6000);
-        const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, asked), "cross");
-        scoreCross(p, sc.score);
-        addDoc(p, "note", `Cross-examination of ${ch.name}`, `${asked}\n\n— Commentary —\n${critiqueText(sc)}`);
-        save(); rerender();
-        sheet(h("h2", null, `Your cross of ${ch.name}`), commentaryPanel(sc, "cross"));
-        return;
-      }
+      save(); rerender();
+      const body = h("div", { class: "stack" }, h("p", { class: "thinking" }, "The jury takes in the cross-examination"));
+      sheet(h("h2", null, `Your cross of ${ch.name}`), body);
+      const record = transcriptText(c, conv.lines);
+      const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, record), "cross");
+      scoreCross(p, sc.score);
+      addDoc(p, "note", `Cross-examination of ${ch.name}`, `${record}\n\n— Commentary —\n${critiqueText(sc)}`);
+      save(); rerender();
+      body.replaceChildren(commentaryPanel(sc, "cross"));
+      return;
+    }
+    if (onDirect && asked && !p.testimony?.[ch.id]?.done) {
+      await finishTestimony(conv);
+      return;
     }
     save(); rerender();
   };
 
   const say = async (textIn?: string) => {
     const text = (textIn ?? ta.value).trim();
-    if (!text || busy) return;
+    if (!text || busy || finished()) return;
     if (inCourt && (conv.questionsLeft ?? 0) <= 0) return;
     busy = true; send.disabled = true; ta.value = ""; quick.replaceChildren();
     lines.append(lineEl(c, { speaker: { kind: "player" }, text, at: Date.now() }));
+    scroll();
+    if (onDirect) {
+      // EC 767: no leading your own witness. The People object; the judge rules.
+      const wait = h("div", { class: "line system thinking" }, "");
+      lines.append(wait); scroll();
+      const lead = await isLeading(agent, text);
+      wait.remove();
+      if (lead.leading) {
+        addLine(conv, { kind: "player" }, text);
+        if (conv.questionsLeft !== undefined) conv.questionsLeft--;
+        sys(`Objection, Your Honor: leading. ${c.judge.name}: "Sustained. Rephrase, counsel."${lead.why ? ` (${lead.why})` : ""}`);
+        save(); busy = false; send.disabled = false; updateHead(); afterQuestion();
+        return;
+      }
+    }
     const replyTxt = h("div", { class: "txt typing" });
     const reply = h("div", { class: "line" }, h("div", { class: "who" }, ch.name), replyTxt);
     lines.append(reply); scroll();
@@ -705,6 +809,8 @@ function openConversation(conv: Conversation) {
             if (e.dice) reply.before(diceLine(e.dice));
             after.push(`${e.fact.helpsDefense ? "New finding" : "Hurts your client"}: ${e.fact.text}`);
           } else if (e.kind === "refused" && e.dice) reply.before(diceLine(e.dice));
+          else if (e.kind === "admitted") after.push(`The jury heard it: ${e.fact.text}`);
+          else if (e.kind === "harm") after.push(`Hurts your client, now in front of the jury: ${e.fact.text}`);
           else if (e.kind === "attitude") { updateHead(); }
           else if (e.kind === "statement") after.push(`On the record: ${e.text}`);
           else if (e.kind === "choices") quick.replaceChildren(...e.options.map((o) => h("button", { class: "ghost small", onclick: () => say(o) }, o)));
@@ -713,9 +819,8 @@ function openConversation(conv: Conversation) {
       replyTxt.classList.remove("typing");
       if (last) replyTxt.replaceChildren(richText(last.text));
       flushAfter();
-      playerTurns++;
       save();
-      maybeVoice(conv, lines);
+      if (!inCourt) maybeVoice(conv, lines);
     } catch (e) {
       reply.remove();
       conv.lines.pop(); // drop the unanswered player line so the transcript stays honest
@@ -724,11 +829,14 @@ function openConversation(conv: Conversation) {
       sys(agentErrorText(e));
       ta.value = text;
     }
-    busy = false; send.disabled = false; updateHead(); scroll();
+    busy = false; send.disabled = false; updateHead();
+    afterQuestion();
+  };
+  const afterQuestion = () => {
     if (inCourt && (conv.questionsLeft ?? 0) <= 0) {
-      sys(`"No further questions, Your Honor." ${ch.name} steps down.`);
-      ta.disabled = true; send.disabled = true;
-      leave.textContent = "Back to court";
+      sys(onDirect ? `"Nothing further, Your Honor." ${c.judge.name}: "Cross-examination?"` : `"No further questions, Your Honor." ${ch.name} steps down.`);
+      lock();
+      leave.textContent = onDirect ? "The People cross" : "Back to court";
     }
   };
   send.addEventListener("click", () => say());
@@ -737,17 +845,77 @@ function openConversation(conv: Conversation) {
   const showBtn = h("button", { class: "ghost small", onclick: () => pickEvidence((item) => {
     showToCharacter(p, ch.id, item.id);
     say(`*shows ${ch.name.split(" ")[0]} the ${item.title.toLowerCase()}: ${item.text}*`);
-  }) }, "Show evidence");
-  const leave = h("button", { class: "ghost small", onclick: close }, inCourt ? "Step down" : "Leave");
+  }) }, "Show evidence") as HTMLButtonElement;
+  const leave = h("button", { class: "ghost small", onclick: close }, finished() ? "Back to court" : onDirect ? "Nothing further" : onCross ? "Step down" : "Leave");
 
   host.innerHTML = "";
-  host.appendChild(h("div", { class: "convo", role: "dialog", "aria-label": `Talking to ${ch.name}` },
+  host.appendChild(h("div", { class: "convo", role: "dialog", "aria-label": `${inCourt ? "On the stand" : "Talking to"}: ${ch.name}` },
     h("div", { class: "convo-head" }, portrait(ch.portraitSeed, ch.name), h("div", null, h("b", null, ch.name), att, h("div", null, qLeft)), leave),
     lines,
     h("div", { class: "composer" }, quick, ta, h("div", { class: "row" }, showBtn, h("span", { class: "spacer" }), send))));
+  conv.lines.forEach((l) => lines.append(lineEl(c, l)));
+  updateHead();
+  if (finished() || (inCourt && (conv.questionsLeft ?? 0) <= 0)) { lock(); if (!finished()) afterQuestion(); }
+  else if (!conv.lines.length) {
+    if (onDirect) {
+      sys(`${c.judge.name}: "Call your next witness, counsel." "The defense calls ${ch.name}." ${ch.name} is sworn in${needsSubpoena(c, p, ch.id) ? ", here under subpoena and not hiding it" : ""}.`);
+    } else if (onCross) {
+      // The People examine their own witness first; the player reads it, then crosses.
+      lock(); busy = true;
+      sys(`The People call ${ch.name}. ${ch.name} is sworn in. Direct examination by ${c.prosecutor.name}:`);
+      const wait = h("div", { class: "line system thinking" }, "");
+      lines.append(wait); scroll();
+      peopleDirect(agent, c, p, ch.id).then(async (ex: Exchange[]) => {
+        wait.remove();
+        for (const e of ex) {
+          addLine(conv, { kind: "counsel" }, e.q); lines.append(lineEl(c, conv.lines[conv.lines.length - 1]));
+          addLine(conv, { kind: "character", id: ch.id }, e.a); lines.append(lineEl(c, conv.lines[conv.lines.length - 1]));
+          scroll();
+          await new Promise((r) => setTimeout(r, 350));
+        }
+        addDoc(p, "note", `Direct examination of ${ch.name} (the People)`, transcriptText(c, conv.lines));
+        sys(`"Nothing further." ${c.judge.name}: "Your witness, counsel."`);
+        save();
+        busy = false; ta.disabled = false; send.disabled = false; showBtn.disabled = false;
+      });
+    } else {
+      sys(conv.context === "intake" ? `${ch.name} sits across your desk, coat still wet from the rain.` : `You find ${ch.name}. They don't look thrilled to see you.`);
+    }
+  }
   scroll();
-  if (inCourt && (conv.questionsLeft ?? 0) <= 0) { ta.disabled = true; send.disabled = true; }
-  void playerTurns;
+}
+
+/** After the defense's direct: score it, let the People cross (the engine decides what lands), show it all. */
+async function finishTestimony(conv: Conversation) {
+  const c = cf(), p = pr!;
+  const ch = c.characters.find((x) => x.id === conv.characterId)!;
+  const body = h("div", { class: "stack" }, h("p", { class: "thinking" }, "The jury weighs the testimony"));
+  sheet(h("h2", null, `${ch.name} on the stand`), body);
+  const direct = transcriptText(c, conv.lines);
+  const sc = await evaluate(agent, c, p, "direct",
+    `Defense direct examination of its own witness ${ch.name}${ch.id === c.clientId ? " (the defendant)" : ""}. Score how well open, non-leading questions drew out testimony that helps the defense, in a way a jury can follow and believe. Questions the judge sustained a leading objection to count against it.`, direct);
+  scoreDirect(p, ch.id, sc.score);
+  const plan = prosecutionCross(c, p, ch.id);
+  save();
+  if (plan.dice) await showDice(plan.dice, plan.impeached ? `${c.prosecutor.name} lands it. ${ch.name} is shaken, and the jury sees it.` : `${ch.name} holds up under cross.`);
+  body.replaceChildren(h("p", { class: "thinking" }, `Cross-examination by ${c.prosecutor.name}`));
+  const ex = await peopleCross(agent, c, p, ch.id, plan, direct);
+  const start = conv.lines.length;
+  addLine(conv, { kind: "system" }, `Cross-examination by ${c.prosecutor.name}:`);
+  for (const e of ex) { addLine(conv, { kind: "counsel" }, e.q); addLine(conv, { kind: "character", id: ch.id }, e.a); }
+  for (const f of plan.harmful) addLine(conv, { kind: "system" }, `Hurts your client, now in front of the jury: ${f.text}`);
+  if (plan.weakness) addLine(conv, { kind: "system" }, plan.impeached ? `${ch.name}'s credibility took a hit: the jury will discount part of the testimony.` : `${ch.name} held up: the testimony stands.`);
+  addLine(conv, { kind: "system" }, `${ch.name} steps down.`);
+  const t = p.testimony?.[ch.id];
+  addDoc(p, "note", `Testimony of ${ch.name} (defense witness)`, `${transcriptText(c, conv.lines)}\n\n— Commentary —\n${critiqueText(sc)}`);
+  save(); rerender();
+  const moved = t ? t.shift : 0;
+  body.replaceChildren(
+    h("div", { class: "section-title", style: { margin: 0 } }, "Cross-examination by the People"),
+    h("div", { class: "lines static" }, conv.lines.slice(start + 1).map((l) => lineEl(c, l))),
+    h("div", { class: "frame" }, h("div", { class: "effect-line" },
+      `Net effect of this witness on the prosecution's case: ${signed(moved)}${plan.impeached ? ", and the jury's mood −1" : ""}.`)),
+    commentaryPanel(sc, "direct"));
 }
 
 let voiceTurn = 0;

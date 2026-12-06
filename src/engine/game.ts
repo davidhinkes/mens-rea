@@ -1,12 +1,12 @@
 // Pure game logic. The UI and the harness call these; nothing here talks to a model.
 import { check, defaultRng, type Rng } from "./dice";
 import {
-  BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS,
-  MIN_WINNING_SCORE, SCORE_MOD,
+  ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS, DIRECT_QUESTIONS, HARM_IN_COURT, IMPEACH_DC,
+  MAX_DEFENSE_WITNESSES, MIN_WINNING_SCORE, SCORE_MOD,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
-  LegalDoc, Line, Phase, Skill,
+  LegalDoc, Line, Phase, Skill, Testimony,
 } from "./types";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -210,7 +210,7 @@ export function startConversation(cf: CaseFile, pr: CaseProgress, charId: string
     characterId: charId,
     context,
     lines: [],
-    questionsLeft: context === "cross" ? CROSS_QUESTIONS : undefined,
+    questionsLeft: context === "cross" ? CROSS_QUESTIONS : context === "direct" ? DIRECT_QUESTIONS : undefined,
   };
   pr.conversations.push(conv);
   return conv;
@@ -470,18 +470,120 @@ export function acceptPlea(cf: CaseFile, pr: CaseProgress): NonNullable<CaseProg
 
 // ---------- trial ----------
 
+// A good defense argument weakens the People's case: strengthShift goes down.
 export function scoreOpening(pr: CaseProgress, score: number) {
   pr.juryMood = clamp(pr.juryMood + (score - 3), -2, 2);
-  pr.strengthShift += (score - 3) * 3;
+  pr.strengthShift -= (score - 3) * 3;
 }
 
 export function scoreCross(pr: CaseProgress, score: number) {
-  pr.strengthShift += (score - 3) * 3;
+  pr.strengthShift -= (score - 3) * 3;
 }
 
 export function scoreClosing(pr: CaseProgress, score: number) {
   pr.closingMod = SCORE_MOD[score] ?? 0;
-  pr.strengthShift += (score - 3) * 6;
+  pr.strengthShift -= (score - 3) * 6;
+}
+
+// ---------- the defense case ----------
+
+/** Who the defense may list: the client, and anyone not on the People's side the lawyer has actually interviewed. */
+export function eligibleDefenseWitnesses(cf: CaseFile, pr: CaseProgress) {
+  const talkedTo = new Set(pr.conversations.filter((c) => c.context !== "cross" && c.lines.some((l) => l.speaker.kind === "player")).map((c) => c.characterId));
+  return cf.characters.filter((c) => c.id === cf.clientId
+    || (c.side !== "prosecution" && (!c.hidden || (pr.contacts ?? []).includes(c.id)) && talkedTo.has(c.id)));
+}
+
+/** A reluctant witness comes only under subpoena, and it shows on the stand. */
+export const needsSubpoena = (cf: CaseFile, pr: CaseProgress, id: string) => id !== cf.clientId && (pr.attitudes[id] ?? 0) < 0;
+
+/** File the defense witness list (PC 1054.3: the People get it too). Returns an error or null. */
+export function fileWitnessList(cf: CaseFile, pr: CaseProgress, ids: string[]): string | null {
+  const ok = new Set(eligibleDefenseWitnesses(cf, pr).map((c) => c.id));
+  const list = [...new Set(ids)];
+  if (list.length > MAX_DEFENSE_WITNESSES) return `You can list at most ${MAX_DEFENSE_WITNESSES} witnesses.`;
+  if (list.some((id) => !ok.has(id))) return "You can only call people you've interviewed.";
+  pr.defenseWitnesses = list;
+  pr.testimony ??= {};
+  return null;
+}
+
+const testimonyOf = (pr: CaseProgress, id: string): Testimony => ((pr.testimony ??= {})[id] ??= { shift: 0, harmful: [], done: false });
+
+/** A defense witness testifies to a helpful fact the lawyer already knew: now the jury has heard it. */
+export function admitFact(cf: CaseFile, pr: CaseProgress, witnessId: string, factId: string): boolean {
+  const f = cf.facts.find((x) => x.id === factId);
+  const list = (pr.admitted ??= []);
+  if (!f || !f.helpsDefense || list.includes(factId) || !f.knownBy.includes(witnessId)) return false;
+  list.push(factId);
+  pr.strengthShift -= ADMIT_STRENGTH;
+  testimonyOf(pr, witnessId).shift -= ADMIT_STRENGTH;
+  return true;
+}
+
+/** Note a helpful fact first revealed on the stand by a defense witness (findFact already moved strength). */
+export function noteCourtReveal(pr: CaseProgress, witnessId: string, factId: string) {
+  const list = (pr.admitted ??= []);
+  if (!list.includes(factId)) list.push(factId);
+  testimonyOf(pr, witnessId).shift -= COURT_REVEAL_STRENGTH;
+}
+
+/** A damaging fact comes out in open court (the jury hears it; the DA can use it). Once per fact. */
+export function harmInCourt(cf: CaseFile, pr: CaseProgress, witnessId: string, factId: string): boolean {
+  const f = cf.facts.find((x) => x.id === factId);
+  const t = testimonyOf(pr, witnessId);
+  if (!f || f.helpsDefense || Object.values(pr.testimony ?? {}).some((x) => x.harmful.includes(factId))) return false;
+  if (!pr.foundFacts.includes(factId)) pr.foundFacts.push(factId);
+  t.harmful.push(factId);
+  pr.strengthShift += HARM_IN_COURT;
+  t.shift += HARM_IN_COURT;
+  return true;
+}
+
+export function scoreDirect(pr: CaseProgress, witnessId: string, score: number) {
+  const d = (score - 3) * 3;
+  pr.strengthShift -= d;
+  const t = testimonyOf(pr, witnessId);
+  t.directScore = score;
+  t.shift -= d;
+}
+
+export interface CrossPlan { harmful: Fact[]; weakness?: string; dice?: DiceResult; impeached: boolean; }
+
+/**
+ * The People cross-examine a defense witness. The engine decides what comes out: damaging facts the
+ * witness knows (the jury hears them) and whether the attack on their credibility lands.
+ */
+export function prosecutionCross(cf: CaseFile, pr: CaseProgress, witnessId: string, rng: Rng = defaultRng): CrossPlan {
+  const w = cf.characters.find((c) => c.id === witnessId);
+  const t = testimonyOf(pr, witnessId);
+  if (!w || t.done) return { harmful: [], impeached: false };
+  const harmful = cf.facts.filter((f) => !f.helpsDefense && f.knownBy.includes(witnessId));
+  for (const f of harmful) harmInCourt(cf, pr, witnessId, f.id);
+  let dice: DiceResult | undefined;
+  let impeached = false;
+  if (w.weakness) {
+    const prepared = Math.min(2, (pr.statements ?? []).filter((s) => s.by === witnessId).length);
+    const mods = [
+      { label: "Trusts you", value: clamp(pr.attitudes[witnessId] ?? 0, -3, 3) },
+      { label: "Your preparation", value: prepared },
+    ];
+    if (needsSubpoena(cf, pr, witnessId)) mods.push({ label: "Here under subpoena", value: -2 });
+    dice = check(`${w.name} under cross`, IMPEACH_DC + cf.difficulty, mods, rng);
+    pr.log.push(dice);
+    impeached = !dice.success;
+    if (impeached) {
+      // A discredited witness: the jury discounts half of what they gave the defense, and it sours the room.
+      const back = Math.max(3, Math.round(Math.max(0, -t.shift) / 2));
+      pr.strengthShift += back;
+      t.shift += back;
+      pr.juryMood = clamp(pr.juryMood - 1, -2, 2);
+    }
+  }
+  t.impeached = impeached;
+  t.dice = dice;
+  t.done = true;
+  return { harmful, weakness: w.weakness, dice, impeached };
 }
 
 export function verdictDC(cf: CaseFile, pr: CaseProgress) {

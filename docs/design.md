@@ -33,6 +33,21 @@ match Notion.
   Division, the LA County DA ("the People"). Money in dollars.
 - D26 Commentary (replaces D21's coach): no hints before arguing; after each ruling or
   verdict, commentary on what worked and what hurt, and the specific law that governed.
+- D29 The People examine their own witnesses first. Before the defense crosses, the
+  prosecutor's direct examination plays out as a transcript (from the DA's file only; the
+  witness's guarded topics stay out) and goes to Documents. The witness answers cross
+  consistently with it.
+- D30 Defense witnesses. Before the opening the player files a witness list (up to 3, only
+  people they've interviewed, plus the client; PC 1054.3 means the People see it). In the
+  defense case the player examines each one with open questions; leading questions draw a
+  sustained objection (EC 767) and cost the question. Then the People cross: the engine
+  decides what comes out (every damaging fact the witness knows) and rolls whether the attack
+  on the witness's `weakness` lands (EC 780). The AI only narrates that. The client may
+  testify (5th Am): the jury hears their story, and the People can bring out what they
+  admitted to you.
+- D31 One roll per motion. Filing runs as a single hearing: the People respond (bluffs they
+  catch are shown inline), the bar, your argument and the number needed are shown, and the
+  judge rules on one d20 without a separate Roll button.
 
 ## Case lifecycle
 
@@ -54,8 +69,9 @@ match Notion.
    charge, ...); anything else can win at most a small edge.
 4. **Plea bargaining** — the offer follows case strength; one counter-argument can improve
    it a tier; the client decides with your advice.
-5. **Trial** — opening (sets jury mood), cross-examination of prosecution witnesses
-   (facts revealed in court lower strength), closing (counts double).
+5. **Trial** — witness list (D30), opening (sets jury mood), the People's case (their
+   direct, then your cross: facts revealed in court lower strength; D29), the defense case
+   (your direct, then the People's cross; D30), closing (counts double).
 6. **Verdict** — d20 + closing modifier + jury mood vs 4 + strength ÷ 5.
 
 ## Scoring (first drafts)
@@ -66,8 +82,12 @@ match Notion.
   counteroffer, even on a natural 20. The argument matters more than the die.
 - Scoring judges reasoning, not legal vocabulary: plain English counts fully; citing statutes
   is a bonus, never required (D24). "Case notes" (formerly "the board") = prosecution evidence,
-  findings and witness statements; claims are checked against them. Trial arguments shift strength by
-  (score − 3) × 3; the closing counts double.
+  findings and witness statements; claims are checked against them. Trial arguments lower the
+  People's strength by (score − 3) × 3 (a weak one raises it); the closing counts double.
+- Defense testimony: a helpful finding the jury hears from your witness −3 (−5 if first
+  revealed on the stand); each damaging fact the People bring out +8; a witness who cracks
+  on cross (d20 + trust + preparation, −2 under subpoena, vs 12 + case difficulty) gives back
+  half of what they gave (at least 3) and costs 1 jury mood.
 - Checks: d20 + skill (0–5) + modifiers ≥ difficulty.
 - Verdict: ≥ DC + 5 full acquittal; ≥ DC acquittal on the main charge (lesser charge
   if the case has one); DC − 1 or − 2 hung jury; lower is guilty as charged.
