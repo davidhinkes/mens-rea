@@ -1,8 +1,8 @@
 // Pure game logic. The UI and the harness call these; nothing here talks to a model.
 import { check, defaultRng, type Rng } from "./dice";
 import {
-  BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS, MOTION_BASE_DC,
-  MIN_WINNING_SCORE, MOTION_UNSUPPORTED_PENALTY, SCORE_MOD,
+  BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS,
+  MIN_WINNING_SCORE, SCORE_MOD,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
@@ -299,53 +299,67 @@ export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Caree
 
 // ---------- motions ----------
 
-export function motionDC(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string | MotionDef): number {
-  const m = typeof motionId === "string" ? cf.motions.find((x) => x.id === motionId)! : motionId;
-  let dc = MOTION_BASE_DC + m.difficulty;
-  if (m.supportedBy.length && !m.supportedBy.some((id) => pr.foundFacts.includes(id))) dc += MOTION_UNSUPPORTED_PENALTY;
-  if (career.backstory === "fallen_star") dc += 1;
-  dc += credibilityPenalty(pr);
-  return dc;
-}
-
-export function motionSupported(cf: CaseFile, pr: CaseProgress, motionId: string): boolean {
-  const m = cf.motions.find((x) => x.id === motionId)!;
-  return m.supportedBy.some((id) => pr.foundFacts.includes(id));
-}
+export const BAR_WORDS = ["", "Low", "Modest", "Moderate", "High", "Very high"];
 
 /**
- * An open-ended motion the player wrote. If it matches one of the case's hidden legal openings
- * (a MotionDef), it is ruled on with that motion's difficulty and effects. Otherwise it can win
- * at most a small edge, at a higher difficulty: the engine, not the classifier, owns outcomes.
+ * An open-ended motion the player wrote, as the clerk read it. If it matches one of the case's
+ * hidden legal openings (a MotionDef) it carries that motion's effects; otherwise it can win at
+ * most a small edge. The engine, not the clerk, owns outcomes.
  */
-export interface MotionClass { matchedId: string | null; title: string; rule: string; merit: number; }
+export interface MotionClass { matchedId: string | null; title: string; rule: string; bar: number; barReason: string; }
 
 export function motionForClass(cf: CaseFile, pr: CaseProgress, mc: MotionClass): MotionDef {
   const m = mc.matchedId ? cf.motions.find((x) => x.id === mc.matchedId) : undefined;
   if (m && !pr.motionsFiled.includes(m.id)) return m;
-  const merit = Math.max(0, Math.min(3, Math.round(mc.merit)));
   return {
     id: `open-${(pr.motionsFiled.length + 1)}-${Date.now().toString(36)}`,
     name: mc.title || "Defense motion",
     summary: "A motion the defense raised on its own theory.",
     rule: mc.rule,
-    difficulty: 8 - merit * 2,
+    difficulty: 0,
     supportedBy: [],
-    effects: merit >= 3 ? [{ kind: "strength", amount: -8 }, { kind: "jury", amount: 1 }] : merit === 2 ? [{ kind: "strength", amount: -5 }, { kind: "jury", amount: 1 }] : merit === 1 ? [{ kind: "strength", amount: -3 }] : [],
+    effects: [{ kind: "strength", amount: -4 }, { kind: "jury", amount: 1 }],
   };
 }
 
-export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string | MotionDef, score: number, rng: Rng = defaultRng): DiceResult {
+/**
+ * The legal bar (1-5): how demanding the law is for this remedy on these facts, regardless of
+ * how well it's argued. The AI's read is anchored to the case file for the case's real openings,
+ * and goes up a step when nothing in the case notes supports the motion.
+ */
+export function legalBar(cf: CaseFile, pr: CaseProgress, m: MotionDef, aiBar: number): number {
+  let bar = clamp(Math.round(aiBar) || 3, 1, 5);
+  const designed = cf.motions.find((x) => x.id === m.id);
+  if (designed) {
+    bar = Math.round((bar + 1 + Math.round(designed.difficulty / 2)) / 2);
+    if (designed.supportedBy.length && !designed.supportedBy.some((id) => pr.foundFacts.includes(id))) bar += 1;
+  }
+  return clamp(bar, 1, 5);
+}
+
+/** Bonuses the lawyer brings to any motion roll. */
+export function motionMods(career: Career, m: MotionDef) {
+  const mods = [{ label: "Precedent", value: career.skills.precedent }];
+  if (career.backstory === "ex_cop" && ["Miranda", "4th Am / PC 1538.5", "EC 1400"].includes(m.rule)) mods.push({ label: "Ex-cop instincts", value: 2 });
+  return mods;
+}
+
+/**
+ * The number to beat on d20 + bonuses: 11 when the argument exactly meets the bar, 3 easier for
+ * every step the argument clears it and 3 harder for every step it falls short.
+ */
+export function motionTarget(pr: CaseProgress, career: Career, bar: number, score: number): number {
+  let dc = 11 + 3 * (bar - score);
+  if (career.backstory === "fallen_star") dc += 1;
+  return dc + credibilityPenalty(pr);
+}
+
+export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motionId: string | MotionDef, score: number, bar: number, rng: Rng = defaultRng): DiceResult {
   const m = typeof motionId === "string" ? cf.motions.find((x) => x.id === motionId)! : motionId;
-  const mods = [
-    { label: "Precedent", value: career.skills.precedent },
-    { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
-  ];
-  const policeRule = ["Miranda", "4th Am / PC 1538.5", "EC 1400"].includes(m.rule);
-  if (career.backstory === "ex_cop" && policeRule) mods.push({ label: "Ex-cop instincts", value: 2 });
+  const mods = motionMods(career, m);
   const canWin = score >= MIN_WINNING_SCORE;
   if (!canWin) mods.push({ label: "Argument too weak to win", value: 0 });
-  const dice = check(m.name, motionDC(cf, pr, career, m), mods, rng, canWin);
+  const dice = check(m.name, motionTarget(pr, career, bar, score), mods, rng, canWin);
   pr.log.push(dice);
   pr.motionsFiled.push(m.id);
   if (dice.success) {

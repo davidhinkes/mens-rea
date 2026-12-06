@@ -107,7 +107,7 @@ export class MockAgent implements Agent {
     if (role === "evaluator") return { score: 3, legal_basis: 1, evidence_cited: [], relevance: 1, persuasion: 0, unsupported_claims: [], claims_outside_record: [{ claim: "The guard has been fired before for violence", contradicts: false }], note: "Offline mode: every argument scores 3.", strengths: ["You named the issue in front of the court."], weaknesses: ["Didn't say why the law should allow it.", "Didn't mention any facts from your case notes."], law_notes: "Offline: under Miranda and Missouri v. Seibert, a statement taken in custody before warnings is inadmissible, and warning afterward does not cure it." } as T;
     if (role === "ruling") return { prosecutor: "The People oppose, Your Honor.", judge: "I've heard enough. My ruling stands as entered." } as T;
     if (role === "investigator") { const id = o.mock?.factIds?.[0]; return (id ? { kind: "lead", id, narration: "Offline: you send a subpoena and wait." } : { kind: "none", plausible: true, narration: "Offline: nothing turns up." }) as T; }
-    if (role === "motion") return { matchedId: o.mock?.factIds?.[0] ?? null, title: "Defense motion (offline)", rule: "Miranda", merit: 2 } as T;
+    if (role === "motion") return { matchedId: o.mock?.factIds?.[0] ?? null, title: "Defense motion (offline)", rule: "Miranda", bar: 2, bar_reason: "Offline: a question-first interrogation is a strong Miranda/Seibert claim." } as T;
     if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
     return { line: "(placeholder)" } as T;
   }

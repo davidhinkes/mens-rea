@@ -64,8 +64,8 @@ describe("full case", () => {
     const lead = followLead(vance, pr, career, "maintenance");
     expect(lead.found.map((f) => f.id)).toEqual(["f_camera_log"]);
     findFact(vance, pr, "f_no_warning");
-    const m = fileMotion(vance, pr, career, "m_suppress", 4, fixed(roll(12)));
-    expect(m.success).toBe(true); // 12 + 1 precedent + 2 arg + 2 ex-cop = 17 vs 12
+    const m = fileMotion(vance, pr, career, "m_suppress", 4, 2, fixed(roll(6)));
+    expect(m.success).toBe(true); // bar 2 vs argument 4: target 5; 6 + 1 precedent + 2 ex-cop
     expect(pr.suppressed).toContain("ev_statement");
     expect(caseStrength(vance, pr)).toBe(55);
     expect(pleaTierIndex(vance, pr)).toBe(1);
@@ -102,9 +102,9 @@ describe("open-ended play", () => {
     expect(pr.foundFacts).toContain("f_wet_floor");
     expect(recordStatement(vance, pr, "teo", "Teo says the floor was still wet at 9:40.").ok).toBe(true);
     expect(boardItemsCount(pr)).toBe(1);
-    const unmatched = motionForClass(vance, pr, { matchedId: null, title: "Motion for a pony", rule: "CALCRIM 220", merit: 0 });
-    expect(unmatched.effects).toEqual([]);
-    const matched = motionForClass(vance, pr, { matchedId: "m_dismiss", title: "x", rule: "PC 995", merit: 3 });
+    const unmatched = motionForClass(vance, pr, { matchedId: null, title: "Motion for a pony", rule: "CALCRIM 220", bar: 5, barReason: "" });
+    expect(unmatched.effects.some((e) => e.kind === "suppress" || e.kind === "reduce_charge")).toBe(false);
+    const matched = motionForClass(vance, pr, { matchedId: "m_dismiss", title: "x", rule: "PC 995", bar: 4, barReason: "" });
     expect(matched.id).toBe("m_dismiss");
   });
 });
@@ -116,24 +116,37 @@ describe("argument gate", () => {
     const career = newCareer("Test", "fallen_star");
     const pr = newProgress(vance, career);
     findFact(vance, pr, "f_no_warning");
-    expect(fileMotion(vance, pr, career, "m_suppress", 1, fixed(roll(20))).success).toBe(false);
+    expect(fileMotion(vance, pr, career, "m_suppress", 1, 1, fixed(roll(20))).success).toBe(false);
     expect(pr.suppressed).not.toContain("ev_statement");
   });
   it("a strong argument on an easy motion usually wins", () => {
     const career = newCareer("Test", "local_kid");
     const pr = newProgress(vance, career);
     findFact(vance, pr, "f_no_warning");
-    // DC 12; Precedent 0 + Strong +4: needs an 8 or better (65%)
-    expect(fileMotion(vance, pr, career, "m_suppress", 4, fixed(roll(8))).success).toBe(true);
+    // Bar 3 vs argument 4: target 8, Precedent 0, so an 8 or better (65%)
+    expect(fileMotion(vance, pr, career, "m_suppress", 4, 3, fixed(roll(8))).success).toBe(true);
+    expect(fileMotion(vance, newProgress(vance, career), career, "m_suppress", 4, 3, fixed(roll(7))).success).toBe(false);
+  });
+  it("an excellent argument can still miss a very high bar, and a fair one can clear a low bar", async () => {
+    const { motionTarget, legalBar, motionForClass } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    expect(motionTarget(pr, career, 5, 5)).toBe(11);
+    expect(motionTarget(pr, career, 1, 3)).toBe(5);
+    // A real opening with nothing in the notes behind it: the bar rises a step.
+    const m = motionForClass(vance, pr, { matchedId: "m_suppress", title: "x", rule: "Miranda", bar: 2, barReason: "" });
+    expect(legalBar(vance, pr, m, 2)).toBe(3);
+    findFact(vance, pr, "f_no_warning");
+    expect(legalBar(vance, pr, m, 2)).toBe(2);
   });
 });
 
 describe("bluffing", () => {
   it("caught bluffs cost score and credibility; contradictions are always caught", async () => {
-    const { challengeClaims, motionDC } = await import("../src/engine/game");
+    const { challengeClaims, motionTarget } = await import("../src/engine/game");
     const career = newCareer("Test", "local_kid");
     const pr = newProgress(vance, career);
-    const dcBefore = motionDC(vance, pr, career, "m_suppress");
+    const dcBefore = motionTarget(pr, career, 3, 3);
     const r = challengeClaims(vance, pr, career, [
       { claim: "the camera footage shows the guard grabbing her", contradicts: false },
       { claim: "Ruth never had the pills", contradicts: true },
@@ -141,7 +154,7 @@ describe("bluffing", () => {
     expect(r.results.map((x) => x.caught)).toEqual([true, true]);
     expect(r.score).toBe(2);
     expect(pr.credibility).toBe(-2);
-    expect(motionDC(vance, pr, career, "m_suppress")).toBe(dcBefore + 4);
+    expect(motionTarget(pr, career, 3, 3)).toBe(dcBefore + 4);
   });
   it("a bluff can slip past", async () => {
     const { challengeClaims } = await import("../src/engine/game");

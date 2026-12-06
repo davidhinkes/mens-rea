@@ -43,10 +43,15 @@ match Notion.
    (never seeing the facts behind them); the engine applies costs and decides findings.
    Witnesses can put new testimony on the record (`record_statement`), which goes on the
    board as attributed statements: citable evidence, not ground truth.
-3. **Pretrial motions** (D23) — up to 3, written freely. A clerk agent classifies each one;
-   if it matches one of the case's hidden legal openings it uses that motion's difficulty
-   and effects, otherwise it can win at most a small edge, scaled by legal merit. The
-   evaluator scores the argument; d20 + Precedent + modifier vs difficulty decides.
+3. **Pretrial motions** (D23, D27) — up to 3, written freely. Two judgments are set
+   against each other: the **legal bar** (1-5, how demanding the law is for this remedy on
+   these facts, regardless of how it's argued; set by a clerk agent, anchored to the case file
+   for the case's real openings, +1 if nothing in the notes supports it) and **your argument**
+   (1-5, the evaluator's score of what you actually wrote, after any bluffs are called out).
+   Target on d20 + Precedent (+ backstory bonuses) = 11 + 3 x (bar - argument), plus
+   credibility penalties. Both judgments and the number you need are shown before the roll.
+   An argument of 1 can't win. Real openings carry the case file's effects (suppress, reduce
+   charge, ...); anything else can win at most a small edge.
 4. **Plea bargaining** — the offer follows case strength; one counter-argument can improve
    it a tier; the client decides with your advice.
 5. **Trial** — opening (sets jury mood), cross-examination of prosecution witnesses

@@ -2,7 +2,7 @@ import "./ui/style.css";
 import vanceJson from "../content/cases/vance.json";
 import {
   acceptPlea, addDoc, addLine, applyInvestigation, boardItems, caseStrength, challengeClaims, type ClaimCheck, clientFollows, closeCase, counterPlea,
-  evidenceWeight, fileMotion, knownCharacters, motionDC, motionForClass, newCareer, newProgress,
+  evidenceWeight, fileMotion, knownCharacters, legalBar, motionForClass, motionMods, motionTarget, BAR_WORDS, newCareer, newProgress,
   pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
 } from "./engine/game";
@@ -294,10 +294,24 @@ function motionsView() {
           ]);
           const sc2 = await checkBluffs(sc, "motion");
           const m = motionForClass(c, p, mc);
-          const dc = motionDC(c, p, career!, m);
-          out.replaceChildren(
-            h("div", { class: "frame" }, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name), h("div", { class: "meta" }, `${m.rule} · difficulty ${dc}`)));
-          const dice = fileMotion(c, p, career!, m, sc2.score);
+          const bar = legalBar(c, p, m, mc.bar);
+          const dc = motionTarget(p, career!, bar, sc2.score);
+          const bonus = motionMods(career!, m).reduce((n, x) => n + x.value, 0);
+          const need = Math.max(2, Math.min(20, dc - bonus));
+          const canWin = sc2.score >= MIN_WINNING_SCORE;
+          const assess = h("div", { class: "frame stack assess" },
+            h("div", null, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name)),
+            h("div", { class: "bars" },
+              h("div", null, h("div", { class: "lbl" }, "Legal bar"), h("div", { class: "val" }, `${BAR_WORDS[bar]} (${bar}/5)`)),
+              h("div", { class: "vs" }, "vs"),
+              h("div", null, h("div", { class: "lbl" }, "Your argument"), h("div", { class: "val" }, `${SCORE_WORDS[sc2.score]} (${sc2.score}/5)`))),
+            mc.barReason ? h("p", { class: "small muted", style: { margin: 0 } }, mc.barReason) : null,
+            h("div", { class: "need" }, canWin ? `You need ${need} or better on the d20` : "Too weak to win: the court won't grant it"));
+          out.replaceChildren(assess);
+          const go = h("button", { class: "wide" }, "Roll") as HTMLButtonElement;
+          out.append(go);
+          await new Promise<void>((r) => go.addEventListener("click", () => { go.remove(); r(); }));
+          const dice = fileMotion(c, p, career!, m, sc2.score, bar);
           save();
           await showDice(dice);
           const wait = h("p", { class: "thinking" }, "The prosecutor responds");

@@ -354,13 +354,14 @@ Tasks:
 1. matchedId: the hidden motion this one is substantially asking for (same remedy and same legal theory, even if worded differently), else null.
 2. title: a proper caption for what the defense actually filed, e.g. "Motion to suppress statement (Miranda)".
 3. rule: the best-fitting rule id from the law list above.
-4. merit 0-3: legal merit of the motion as filed, given the law and the case notes, including witness statements (0 frivolous, 3 strong). The player is usually not a lawyer: judge the reasoning, not whether statutes are named. Matching a hidden motion does not by itself mean high merit.
-Reply with only JSON: {"matchedId": string|null, "title": string, "rule": string, "merit": 0-3}`;
+4. bar 1-5: the LEGAL BAR for this remedy on these facts: how demanding California law is for granting it, given the law and what the case notes show (including witness statements), REGARDLESS of how well it's written. 1 = the law plainly entitles the defense to this on these facts; 2 = favorable; 3 = a real fight; 4 = demanding, granted only on a strong showing; 5 = almost never granted here (or the law doesn't support this remedy at all).
+5. bar_reason: one sentence on why the bar is where it is, naming the governing standard (e.g. "A PC 995 dismissal needs no rational basis for the charge at all; the guard's account still supplies one.").
+Reply with only JSON: {"matchedId": string|null, "title": string, "rule": string, "bar": 1-5, "bar_reason": string}`;
   try {
-    const r = await agent.json<MotionClass>(prompt, { tier: TIER.narration, mock: { role: "motion", factIds: open.map((m) => m.id) } });
+    const r = await agent.json<{ matchedId?: string | null; title?: string; rule?: string; bar?: number; bar_reason?: string }>(prompt, { tier: TIER.evaluator, effort: "low", mock: { role: "motion", factIds: open.map((m) => m.id) } });
     const matchedId = r.matchedId && open.some((m) => m.id === r.matchedId) ? r.matchedId : null;
-    return { matchedId, title: String(r.title || "Defense motion").slice(0, 120), rule: String(r.rule || "CALCRIM 220"), merit: Number(r.merit) || 0 };
+    return { matchedId, title: String(r.title || "Defense motion").slice(0, 120), rule: String(r.rule || "CALCRIM 220"), bar: Number(r.bar) || 3, barReason: String(r.bar_reason ?? "") };
   } catch {
-    return { matchedId: null, title: "Defense motion", rule: "CALCRIM 220", merit: 1 };
+    return { matchedId: null, title: "Defense motion", rule: "CALCRIM 220", bar: 3, barReason: "" };
   }
 }

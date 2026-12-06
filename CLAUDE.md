@@ -74,6 +74,9 @@ take 5–60 s, so use it only where judgment matters and show progress while it 
   agent that matches it against the case's hidden leads, people and motions; the engine
   applies the result. Unmatched requests never create facts. Witness statements recorded in
   interviews are testimony on the board, capped per witness.
+- Motions (D27): target = 11 + 3 x (legal bar - argument score); the bar is the law's
+  demand on these facts (`legalBar`), the argument is how well the player made it. Show both
+  and the number needed before rolling.
 - Bluffing (D25): score arguments as made; claims outside the case notes go to
   `challengeClaims`, where the prosecution may catch them (cost: score and credibility).
 - Commentary (D26, replaces the coach in D21): no hints before the player argues. After each
