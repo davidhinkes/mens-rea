@@ -82,6 +82,13 @@ contradicts the record is caught automatically; an unsupported one is caught on 
 motion difficulties and drags the verdict roll. Bluffs that slip past stand. Witnesses can
 be bluffed in interviews; they have no proof unless shown and decide in character.
 
+Openings are never objected to (no evidence is in yet; an opening previews it). Claims in
+the opening that go beyond the notes become promises. At closing, a quick check asks which
+promises the evidence now backs; for each unkept one the prosecution may throw it back in
+its closing (same check as a bluff), costing a point of jury mood. Closings and cross
+questions can draw real objections ("arguing facts not in evidence", "assumes facts not
+in evidence").
+
 ## Harness
 
 The game is its own agent harness. Each call is rebuilt from engine state: role rules,

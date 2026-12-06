@@ -407,6 +407,23 @@ export function challengeClaims(
   return { score: s, results };
 }
 
+/**
+ * Openings aren't objected to; instead, promises the defense never backs up come back in the
+ * prosecution's closing ("Counsel promised you footage. Where is it?"). Each one the
+ * prosecutor makes stick costs a point of jury mood.
+ */
+export function brokenPromises(cf: CaseFile, pr: CaseProgress, career: Career, unkept: { claim: string; contradicts: boolean }[], rng: Rng = defaultRng): ClaimCheck[] {
+  const out: ClaimCheck[] = [];
+  for (const c of unkept.slice(0, 3)) {
+    const dice = check(`${cf.prosecutor.name} reminds the jury`, 10 + career.skills.composure,
+      [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng);
+    pr.log.push(dice);
+    if (dice.success) pr.juryMood = clamp(pr.juryMood - 1, -2, 2);
+    out.push({ claim: c.claim, contradicts: c.contradicts, caught: dice.success, dice });
+  }
+  return out;
+}
+
 // ---------- plea ----------
 
 export function pleaTierIndex(cf: CaseFile, pr: CaseProgress): number {

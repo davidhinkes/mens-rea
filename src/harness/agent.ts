@@ -110,6 +110,7 @@ export class MockAgent implements Agent {
     if (role === "ruling") return { prosecutor: "The People oppose, Your Honor.", judge: "I've heard enough. My ruling stands as entered." } as T;
     if (role === "investigator") { const id = o.mock?.factIds?.[0]; return (id ? { kind: "lead", id, narration: "Offline: you send a subpoena and wait." } : { kind: "none", plausible: true, narration: "Offline: nothing turns up." }) as T; }
     if (role === "motion") return { matchedId: o.mock?.factIds?.[0] ?? null, title: "Defense motion (offline)", rule: "Miranda", bar: 2, bar_reason: "Offline: a question-first interrogation is a strong Miranda/Seibert claim." } as T;
+    if (role === "promises") return { kept: [false, false, false] } as T;
     if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
     return { line: "(placeholder)" } as T;
   }

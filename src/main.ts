@@ -1,7 +1,7 @@
 import "./ui/style.css";
 import vanceJson from "../content/cases/vance.json";
 import {
-  acceptPlea, addDoc, addLine, applyInvestigation, boardItems, caseStrength, challengeClaims, type ClaimCheck, clientFollows, closeCase, counterPlea,
+  acceptPlea, addDoc, addLine, applyInvestigation, boardItems, brokenPromises, caseStrength, challengeClaims, type ClaimCheck, clientFollows, closeCase, counterPlea,
   evidenceWeight, fileMotion, knownCharacters, legalBar, motionForClass, motionMods, motionTarget, BAR_WORDS, newCareer, newProgress,
   pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
@@ -10,7 +10,7 @@ import { BACKSTORIES, MIN_WINNING_SCORE, SCORE_MOD, SKILL_INFO } from "./engine/
 import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type CaseProgress, type Conversation, type Line, type Skill } from "./engine/types";
 import { validateCase } from "./engine/validate";
 import { AgentError, getAgent, type Agent } from "./harness/agent";
-import { characterTurn, classifyMotion, cleanReply, evaluate, generateCase, innerVoice, investigate, narrateRuling, speak, type ArgumentKind, type Score } from "./harness/director";
+import { characterTurn, classifyMotion, cleanReply, evaluate, generateCase, innerVoice, investigate, narrateRuling, promisesKept, speak, type ArgumentKind, type Score } from "./harness/director";
 import { openStore, ServerStore, setPlayerId, validPlayerId, type Store } from "./store/store";
 import { ApiAgent, accessCode, apiHeaders, serverHealth, setAccessCode, type Health } from "./harness/api";
 import { diceLine, h, portrait, richText, showDice, startRain, toast } from "./ui/kit";
@@ -401,8 +401,8 @@ async function checkBluffs(sc: Score, kind: ArgumentKind): Promise<Checked> {
   const c = cf(), p = pr!;
   if (!sc.claims_outside_record?.length || kind === "advice") return sc;
   const r = challengeClaims(c, p, career!, sc.claims_outside_record, sc.score);
-  const callOut = kind === "opening" || kind === "closing" || kind === "cross"
-    ? `"Objection, Your Honor. Facts not in evidence." Sustained.`
+  const callOut = kind === "closing" ? `"Objection, Your Honor. Counsel is arguing facts not in evidence." "Sustained. The jury will disregard that."`
+    : kind === "cross" ? `"Objection. Assumes facts not in evidence." "Sustained."`
     : kind === "counter" ? `"Nice try. Show me where that's in the file."` : `"The People object: nothing in the record supports that."`;
   for (const x of r.results) {
     if (x.dice) await showDice(x.dice, x.caught ? `${c.prosecutor.name}: ${callOut} Your claim: “${x.claim}”` : `The prosecution lets it pass: “${x.claim}”`);
@@ -417,7 +417,7 @@ function scoreEffect(sc: Score, kind: ArgumentKind) {
   if ((kind === "motion" || kind === "counter") && sc.score < MIN_WINNING_SCORE) return "Too weak to win, whatever the die says.";
   if (kind === "motion") return `${signed(mod)} to the judge's roll on this motion.`;
   if (kind === "counter") return `${signed(mod)} to your counteroffer roll.`;
-  if (kind === "opening") return `Jury mood ${signed(Math.max(-2, Math.min(2, sc.score - 3)))}, and the prosecution's case ${signed(shift)}.`;
+  if (kind === "opening") return `Jury mood ${signed(Math.max(-2, Math.min(2, sc.score - 3)))}, and the prosecution's case ${signed(shift)}.${sc.claims_outside_record?.length ? " Anything you promised that your evidence doesn't back up can be thrown back at you in the prosecution's closing." : ""}`;
   if (kind === "cross") return `The prosecution's case ${signed(shift)}.`;
   if (kind === "closing") return `${signed(mod)} to the jury's roll, and the prosecution's case ${signed(shift * 2)} (closings count double).`;
   return "";
@@ -447,7 +447,11 @@ function commentaryPanel(sc: Checked, kind: ArgumentKind) {
       check(cited.length > 0, "Backed by your case notes", cited.length ? cited.join(", ") : "nothing from your notes"),
       check(!!sc.relevance, "Relevance"),
       check(!!sc.persuasion, "Persuasion"),
-      check(!sc.claims_outside_record?.length, "Stayed on the record", sc.claims_outside_record?.length ? "you went beyond your notes" : undefined)),
+      kind === "opening"
+        ? check(!sc.claims_outside_record?.length, "Promised only what you can prove", sc.claims_outside_record?.length ? "see below" : undefined)
+        : check(!sc.claims_outside_record?.length, "Stayed on the record", sc.claims_outside_record?.length ? "you went beyond your notes" : undefined)),
+    kind === "opening" && sc.claims_outside_record?.length ? h("div", null, h("div", { class: "coach-h bad" }, "Promises the evidence must keep"),
+      h("ul", null, sc.claims_outside_record.map((x) => h("li", null, x.claim)))) : null,
     sc.challenges?.length ? h("div", null, h("div", { class: "coach-h bad" }, "Off the record"),
       h("ul", null, sc.challenges.map((x) => h("li", null, `“${x.claim}” — ${x.caught ? (x.contradicts ? "contradicts the record; called out" : "called out by the prosecution") : "slipped past the prosecution"}`))),
       sc.original !== undefined && sc.original !== sc.score ? h("p", { class: "small muted", style: { margin: "4px 0 0" } }, `Caught bluffs cost you: score ${sc.original} → ${sc.score}, and the court trusts you less.`) : null) : null,
@@ -525,7 +529,9 @@ function trialView() {
       h("div", { class: "section-title" }, "Your opening statement"),
       composer("Your opening statement", "Deliver the opening", async (text, out) => {
         out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
-        const sc = await checkBluffs(await evaluate(agent, c, p, "opening", "Defense opening statement to the jury", text), "opening");
+        // Openings aren't interrupted: claims beyond the notes become promises the evidence must keep.
+        const sc = await evaluate(agent, c, p, "opening", "Defense opening statement to the jury: a preview of what the evidence will show", text);
+        p.openingPromises = sc.claims_outside_record ?? [];
         scoreOpening(p, sc.score);
         addDoc(p, "note", "Defense opening statement", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
         p.trialStep = "cross"; save();
@@ -548,7 +554,21 @@ function trialView() {
     h("div", { class: "section-title" }, "Closing argument"),
     composer("Your closing argument", "Deliver the closing", async (text, out) => {
       out.replaceChildren(h("p", { class: "thinking" }, "The jury listens"));
-      const sc = await checkBluffs(await evaluate(agent, c, p, "closing", "Defense closing argument to the jury", text), "closing");
+      const promises = p.openingPromises ?? [];
+      const [kept, rawClosing] = await Promise.all([
+        promisesKept(agent, c, p, promises.map((x) => x.claim)),
+        evaluate(agent, c, p, "closing", "Defense closing argument to the jury: it may only argue from evidence actually admitted", text),
+      ]);
+      const unkept = promises.filter((_, i) => !kept[i]);
+      if (unkept.length) {
+        const res = brokenPromises(c, p, career!, unkept);
+        for (const x of res) await showDice(x.dice!, x.caught
+          ? `${c.prosecutor.name}, in the People's closing: "In opening, counsel told you ${x.claim.replace(/\.$/, "")}. Did you hear one witness say that? Neither did I." The jury notices.`
+          : `The prosecutor doesn't press your unkept promise: “${x.claim}”`);
+        p.promiseResults = res;
+        save();
+      }
+      const sc = await checkBluffs(rawClosing, "closing");
       scoreClosing(p, sc.score);
       addDoc(p, "note", "Defense closing argument", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
       p.closingReview = sc;

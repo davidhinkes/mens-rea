@@ -165,3 +165,14 @@ describe("bluffing", () => {
     expect(r.score).toBe(4);
   });
 });
+
+describe("opening promises", () => {
+  it("unkept promises the prosecutor presses cost jury mood", async () => {
+    const { brokenPromises } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    const r = brokenPromises(vance, pr, career, [{ claim: "you'll see the footage", contradicts: false }], fixed(roll(18)));
+    expect(r[0].caught).toBe(true);
+    expect(pr.juryMood).toBe(-1);
+  });
+});

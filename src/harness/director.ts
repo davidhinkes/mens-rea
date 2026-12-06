@@ -365,3 +365,20 @@ Reply with only JSON: {"matchedId": string|null, "title": string, "rule": string
     return { matchedId: null, title: "Defense motion", rule: "CALCRIM 220", bar: 3, barReason: "" };
   }
 }
+
+/** Which promises from the opening statement are backed by the case notes now? */
+export async function promisesKept(agent: Agent, cf: CaseFile, pr: CaseProgress, promises: string[]): Promise<boolean[]> {
+  if (!promises.length) return [];
+  const notes = boardItems(cf, pr).filter((b) => !b.suppressed).map((b) => `- ${b.title}: ${b.text}`).join("\n");
+  const prompt = `In a California criminal trial, the defense made these claims in its opening statement:
+${promises.map((p, i) => `${i + 1}. ${p}`).join("\n")}
+
+Evidence and testimony the defense can now point to:
+${notes}
+
+For each claim, is it backed by that evidence (directly or by reasonable inference)? Reply with only JSON: {"kept": [true|false, ...]} in the same order.`;
+  try {
+    const r = await agent.json<{ kept?: unknown[] }>(prompt, { tier: TIER.narration, mock: { role: "promises" } });
+    return promises.map((_, i) => r.kept?.[i] === true);
+  } catch { return promises.map(() => true); }
+}
