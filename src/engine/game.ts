@@ -498,17 +498,25 @@ function applyEffect(pr: CaseProgress, strength: number, jury = 0, roll = 0): Ef
   return { strength, jury: pr.juryMood - before, roll };
 }
 
+/**
+ * How much an argument moves the People's case, per point from 3 (D37). Clearing the bar helps
+ * at the full rate; falling short hurts at half that, so a plain effort is never worse than a
+ * strong one is good. Positive hurts the defense (L4).
+ */
+export const swing = (score: number, perPoint: number) =>
+  score >= 3 ? (3 - score) * perPoint : Math.ceil((3 - score) * perPoint / 2);
+
 export function scoreOpening(pr: CaseProgress, score: number): Effect {
-  return applyEffect(pr, -(score - 3) * 3, score - 3);
+  return applyEffect(pr, swing(score, 3), score >= 3 ? score - 3 : score === 1 ? -1 : 0);
 }
 
 export function scoreCross(pr: CaseProgress, score: number): Effect {
-  return applyEffect(pr, -(score - 3) * 3);
+  return applyEffect(pr, swing(score, 3));
 }
 
 export function scoreClosing(pr: CaseProgress, score: number): Effect {
   pr.closingMod = argumentRollMod(score);
-  return applyEffect(pr, -(score - 3) * 6, 0, pr.closingMod);
+  return applyEffect(pr, swing(score, 6), 0, pr.closingMod);
 }
 
 /** Whether a ruling document granted the motion. Reads the ORDER line only: the judge's words may say either. */
@@ -570,7 +578,7 @@ export function harmInCourt(cf: CaseFile, pr: CaseProgress, witnessId: string, f
 }
 
 export function scoreDirect(pr: CaseProgress, witnessId: string, score: number): Effect {
-  const e = applyEffect(pr, -(score - 3) * 3);
+  const e = applyEffect(pr, swing(score, 3));
   const t = testimonyOf(pr, witnessId);
   t.directScore = score;
   t.shift += e.strength;

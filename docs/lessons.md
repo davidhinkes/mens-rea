@@ -41,6 +41,7 @@ the rule a reviewer would need to catch it next time.
 | L28 | The case generator thought away its budget and never wrote a case | tests (server and client) |
 | L29 | Too many objections, and no reason given | tests |
 | L30 | Speak button did nothing on David's phone | browser simulations + rule |
+| L31 | Scoring felt harsh | calibration script + test |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -416,3 +417,24 @@ browser, so there is nothing of our own to break.
 Checked with stand-in recognizers in a browser that behave like iPhone Safari and like a
 blocked in-app browser. Rule: a real-device check is the only proof here; ask the player
 which browser they're in.
+
+## L31. Scoring felt harsh (Dec 2026)
+
+**What happened.** David found arguments scored lower than they deserved.
+
+**Causes.**
+- One rubric for everything: every argument was checked for a legal reason and a remedy,
+  which a cross-examination or an opening can't have.
+- The scorer judged every dimension, so a strong argument missing one element was marked down.
+- Penalties were lopsided: a 2 cost 5 on the roll while a 4 earned 4, and a weak closing pushed
+  the People's case up as far as a strong one pulled it down.
+- The scorer also marked arguments down for not rebutting all of the People's evidence, which a
+  jury argument never has to do (CALCRIM 220).
+
+**Guard.**
+- One question per kind of argument: does it clear the bar for its purpose (D37)? The checks
+  only explain the score.
+- Falling short costs half of what clearing the bar earns (`swing`, `SCORE_MOD`). Test:
+  `tests/trial.test.ts` "D37".
+- `scripts/calibrate_scoring.ts` replays plain-English versions of real rulings and checks the
+  scores. Rule: run it after any change to the scorer prompt; expect at most one miss in a run.

@@ -61,6 +61,8 @@ docs/          design (source of truth) and lessons
   server (MockAgent); check the screenshots for layout (L5)
 - `python3 scripts/live_trial.py https://mens-rea.up.railway.app/` — the trial against real
   Claude; run it after changing prompts, tiers, the proxy or the agent loop (L8)
+- `npx vite-node scripts/calibrate_scoring.ts https://mens-rea.up.railway.app/` — replays
+  plain-English versions of real rulings through the scorer; run it after changing the scorer (L31)
 
 ## Models (see `src/harness/models.ts`)
 
@@ -108,6 +110,8 @@ replay the real prompt and check `stop_reason` (L28).
   comes before each cross; examinations have no question limit; the defense files a witness
   list, examines its own witnesses (leading draws an objection), and the engine decides what
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
+- Scoring (D37): one question per kind of argument, does it clear the bar for its purpose; the
+  rubric checks explain the score, never add up to it. Falling short costs half what clearing earns.
 - Bluffing (D25, D34): score arguments as made; the People object to claims outside the case
   notes and the judge rules at once on a hidden roll (`challengeClaims`); no back-and-forth.
   Only new facts count (never inferences); at most 2 objections per argument; every objection

@@ -157,3 +157,13 @@ describe("D35: no question limit in court", () => {
     expect(typeof conv !== "string" && conv.questionsLeft).toBeUndefined();
   });
 });
+
+describe("D37: falling short costs less than clearing the bar earns", () => {
+  it("a 2 hurts half as much as a 4 helps, in the right direction (L4)", async () => {
+    const { swing, argumentRollMod } = await import("../src/engine/game");
+    expect(swing(4, 6)).toBe(-6);       // helps the defense
+    expect(swing(2, 6)).toBe(3);        // hurts, but half
+    expect(swing(3, 6)).toBe(0);
+    expect(Math.abs(argumentRollMod(2))).toBeLessThan(argumentRollMod(4));
+  });
+});

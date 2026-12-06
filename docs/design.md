@@ -79,6 +79,7 @@ case**. That number sets the plea offers you get and your odds with the jury.
 | D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
 | D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
 | D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D37 | Scoring asks one question | Does the argument clear the bar for its purpose? Each kind has its own bar (a motion: would a fair judge grant it; a cross: did it get something useful; a closing: one solid, evidence-backed reason to doubt an element, CALCRIM 220). The four rubric checks are diagnostics for the commentary, not a tally. Falling short costs about half what clearing the bar earns. Calibrated against plain-English versions of real rulings (`scripts/calibrate_scoring.ts`) | Players aren't lawyers, and a good argument doesn't need every element. The old checklist and lopsided penalties made the game feel harsh (L31) |
 | D36 | The People run their case | The prosecutor calls the People's witnesses one after another in their order; the defense only cross-examines (or waives it), then the People rest | Who the prosecution calls is the prosecution's choice; picking from a list felt like running their case for them |
 | D35 | No question limit | Cross and direct examinations run until you say "No further questions". The judge doesn't cut you off | A real court gives counsel reasonable time; a fixed count cut off cross-examinations mid-thread. The server's per-IP and daily limits still cap spend |
 | D34 | Every roll is yours | The other side never rolls. When the People object to a claim beyond your notes, the judge rules at once: a claim that contradicts the record is sustained; an unsupported one is ruled on a hidden roll of yours (Composure). You see only the ruling and its reason. Broken opening promises come back in the People's rebuttal without a roll. Every result is colored from your side: green good for you, red bad | The other side's dice were confusing ("success" that was bad news), and a back-and-forth over each objection was too slow |
@@ -261,15 +262,27 @@ hints at the hidden truth.
 A separate evaluator agent (Sonnet) scores each argument 1–5 and returns JSON. It sees the
 case notes and the legal code, never the hidden truth.
 
-| Criterion | What earns it |
-| --- | --- |
-| Sound reasoning | A real legal reason in any words; citations are a bonus, never required |
-| Backed by the notes | Relies on items actually in the case notes |
-| Relevance | Addresses the issue in front of this audience |
-| Persuasion | Clear and suited to the audience: judges want reasons, juries want a story |
+The score answers one question (D37): **does the argument clear the bar for its purpose?**
 
-- Score → roll modifier: 1 → −8, 2 → −5, 3 → 0, 4 → +4, 5 → +7. The argument matters more
-  than the die.
+| Kind | Clearing the bar means |
+| --- | --- |
+| Motion | A fair judge would grant it: a real remedy, a reason the law allows it, facts from the notes behind it |
+| Counteroffer | A reasonable prosecutor sees a real reason to improve the offer |
+| Opening | A clear, believable defense story the evidence can support |
+| Cross | The questions got something useful: pinned the witness down, exposed a contradiction, bias or gap, or drew out a helpful fact |
+| Direct | Open questions let the witness tell the jury something that helps, believably |
+| Closing | One solid, evidence-backed reason to doubt an element, facing the People's best evidence; no full rebuttal needed (CALCRIM 220) |
+
+Scale: 1 nothing to work with · 2 falls short · 3 borderline · 4 makes its case · 5 compelling.
+One strong point can carry an argument. Sound reasoning, backing from the notes, relevance and
+persuasion are shown in the commentary to explain the score; they aren't added up.
+
+- Score → roll modifier: 1 → −8, 2 → −3, 3 → 0, 4 → +4, 5 → +7. Trial arguments move the
+  People's case at the full rate when they clear the bar and half that when they fall short.
+- Calibration: `scripts/calibrate_scoring.ts` replays plain-English versions of real rulings
+  (Seibert granted; Trombetta dismissal denied; Estes and Garcia on force; Younger's cross
+  rules) on the Vance facts and checks each lands in its expected range. Run it after changing
+  the scorer prompt.
 - A 1 (nonsense) can't win a motion or counteroffer even on a natural 20.
 - Dictation errors are ignored; the score is for what the player meant.
 - The evaluator also lists claims beyond the notes (for D25), and writes the after-the-fact

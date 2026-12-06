@@ -21,7 +21,7 @@ export function composer(placeholder: string, submitLabel: string, run: (text: s
   return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("button", { class: "ghost small", onclick: openBoard }, "Check notes"), h("span", { class: "spacer" }), btn), out);
 }
 
-export const SCORE_WORDS = ["", "Nonsense", "Weak", "Adequate", "Strong", "Excellent"];
+export const SCORE_WORDS = ["", "Nothing to work with", "Falls short", "Borderline", "Makes its case", "Compelling"];
 
 export const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}`;
 
@@ -95,6 +95,7 @@ export function commentaryPanel(sc: Checked, kind: ArgumentKind) {
       h("div", { class: "big" }, `${sc.score}/5`),
       h("div", null, h("div", { class: "phase-name" }, SCORE_WORDS[sc.score] ?? ""), h("p", { class: "small", style: { margin: 0 } }, sc.note))),
     h("div", { class: "effect" }, effectText(sc, kind)),
+    h("div", { class: "small muted" }, "What the scorer saw. These explain the score; they aren't added up."),
     h("div", { class: "rubric" },
       check(!!sc.legal_basis, "Sound reasoning", "plain English is fine"),
       check(cited.length > 0, "Backed by your case notes", cited.length ? cited.join(", ") : "nothing from your notes"),
@@ -112,6 +113,6 @@ export function commentaryPanel(sc: Checked, kind: ArgumentKind) {
     sc.weaknesses.length ? h("div", null, h("div", { class: "coach-h bad" }, "What hurt it"), h("ul", null, sc.weaknesses.map((x) => h("li", null, x)))) : null,
     sc.law_notes ? h("div", { class: "tip" }, h("div", { class: "coach-h" }, "The law here"), h("p", { style: { margin: 0 } }, sc.law_notes)) : null,
     h("details", { class: "small muted" }, h("summary", null, "How scoring works"),
-      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against your case notes and California law. It checks four things: is your reasoning sound (plain English is fine, no citations needed), is it backed by things in your case notes, does it address the real issue, and is it persuasive for this audience? You can bluff: claims beyond your notes aren't scored down, but the prosecution may call them out, which costs you points and credibility with the court."),
-      h("p", null, "1 Nonsense (can't win) · 2 Weak (−5) · 3 Adequate (0) · 4 Strong (+4) · 5 Excellent (+7). The number is added to the d20 roll, so a strong argument usually wins and a weak one usually loses; the die decides close calls.")));
+      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against your case notes and California law and asks one question: does it clear the bar for what it's trying to do? A motion has to give the judge a reason to grant it; a cross has to get something useful from the witness; a closing has to tie the evidence to reasonable doubt. You don't need every element: one strong point, clearly made and backed by your notes, can carry it. Plain English is fine. You can bluff: claims beyond your notes aren't scored down, but the prosecution may object, which costs you points and credibility with the court."),
+      h("p", null, "1 Nothing to work with (can't win) · 2 Falls short (−3) · 3 Borderline (0) · 4 Makes its case (+4) · 5 Compelling (+7). The number is added to the d20 roll, so a strong argument usually wins and a weak one usually loses; the die decides close calls.")));
 }

@@ -176,6 +176,17 @@ export function cleanReply(t: string) {
 
 export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice";
 
+/** What "clearing the bar" means for each kind of argument (D37): the one thing the score answers. */
+const BAR_FOR: Record<ArgumentKind, string> = {
+  motion: "Would a fair judge grant it? What matters: a real remedy, a reason the law allows it, and facts from the notes behind that reason.",
+  counter: "Would a reasonable prosecutor see a real reason to improve the offer: a weakness in their case, a risk at trial, or a fact about the client that matters?",
+  opening: "Does it give the jury a clear, believable defense story that the evidence can support? It needn't answer every piece of the People's case yet.",
+  cross: "Did the questions get something useful from this witness: pin them down, expose a contradiction, bias, gap or weakness, or draw out a helpful fact? Questions, not legal reasons, are the medium here.",
+  direct: "Did open questions let the witness tell the jury something that helps the defense, in a way the jury can follow and believe?",
+  closing: "Does it tie the evidence the jury heard to reasonable doubt (or to the lesser charge) in a way a jury could follow and accept? The burden is on the People (CALCRIM 220): the defense doesn't have to disprove or explain away all their evidence. One solid, evidence-backed reason to doubt an element clears the bar, if it acknowledges the People's strongest evidence rather than pretending it isn't there. Naming that evidence and giving one fair reason to discount it is enough; a full rebuttal is not required.",
+  advice: "Would the client understand the advice and why it's in their interest?",
+};
+
 export async function evaluate(
   agent: Agent, cf: CaseFile, pr: CaseProgress, kind: ArgumentKind, what: string, argument: string,
 ): Promise<Score> {
@@ -194,15 +205,25 @@ AUDIENCE: ${audience}
 THE DEFENSE'S CASE NOTES (what the lawyer can back up: the prosecution's evidence, the lawyer's findings, and "Statement of" items, which are witness testimony that counts as evidence but can be challenged):
 ${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}
 
-THE PLAYER IS USUALLY NOT A LAWYER. Score the substance of the reasoning, not legal vocabulary.
-RUBRIC (each 0 or 1, then overall score 1-5):
-- legal_basis: gives a sound legal REASON in any words, e.g. "they questioned her before reading her rights, so it can't be used" or "she didn't use force, the guard did". Naming the statute or case is a nice bonus, NEVER required, and its absence must not lower the score.
+THE PLAYER IS USUALLY NOT A LAWYER. Score the substance, not legal vocabulary.
+
+THE ONE QUESTION (D37): does this argument clear the bar for its purpose? ${BAR_FOR[kind]}
+Judge it as a whole, the way a fair ${kind === "motion" ? "judge" : kind === "counter" ? "prosecutor" : kind === "advice" ? "client" : "juror"} would. A good argument does NOT need every element: one strong point, clearly made and grounded in the notes, can carry it. A missing element lowers the score only if it is what this argument actually needed. Judge what the argument does, not what else it could have said: don't mark it down for points it left out or for the other side's best evidence it didn't answer, unless ignoring that evidence makes the argument fail. Naming a statute or case is a bonus, never required.
+Scale:
+5 = clears it easily: compelling, hard to answer
+4 = clears it: the key point lands and holds up
+3 = borderline: a real point that could go either way
+2 = falls short: there is something there, but not enough to carry it
+1 = nothing to work with: off-topic, self-defeating or empty (cannot win)
+A short plain-English argument that makes the point that matters with the facts that matter is a 4. If torn between two scores and the key point is there, pick the higher. The text may be voice-dictated: ignore missing punctuation and misheard terms; score what the lawyer meant.
+
+DIAGNOSTICS for the commentary (each 0 or 1; they are NOT added up and do not set the score):
+- legal_basis: a sound reason in any words, e.g. "they questioned her before reading her rights, so it can't be used" or "she didn't use force, the guard did"
 - evidence_cited: ids of case-notes items the argument relies on, even if mentioned in plain words without naming the item
 - relevance: addresses the actual issue in front of this audience
 - persuasion: clear and suited to the audience (judges want reasons, juries want a story)
 - claims_outside_record: specific FACTS the lawyer asserted that the case notes don't contain: who did or saw what, times, amounts, documents, events, things a witness said. At most 3, the most important first. For each: "contradicts": true only if it flatly contradicts a note; and "why": one plain sentence that names the note involved by the title the player sees (e.g. "the guard's statement", "the incident report"; never an id like ev_guard) and says what it actually shows or what's missing (e.g. "The incident report says Briggs was at the door; nothing says he was on his phone." or "No witness has said the floor was mopped; that came from Priya's maintenance log only if you found it, and you haven't."). Do NOT list: argument about what the evidence means, reasonable inferences from the notes, characterizations ("a desperate grandmother", "a bully"), rhetorical questions, appeals to reasonable doubt or the burden of proof, or anything a witness statement backs. In a closing or opening, arguing inferences is the lawyer's job: only new facts count.
-SCORE THE ARGUMENT AS MADE: judge it as if its claims were true. Do NOT lower the score for claims_outside_record; the game lets the prosecution try to call those out separately (bluffing is allowed but risky). unsupported_claims: always [].
-Scale: 1 = nonsense, off-topic or self-defeating (cannot win), 2 = weak (a real point buried or mostly unsupported), 3 = adequate (right idea, thin support), 4 = strong (right remedy, sound reason, backed by the notes), 5 = excellent (all of that, clear and compelling). A short plain-English argument that makes the right point with the right facts deserves a 4. The text may be voice-dictated: ignore missing punctuation and misheard terms; score what the lawyer meant.
+SCORE THE ARGUMENT AS MADE: judge it as if its claims were true. Do NOT lower the score for claims_outside_record; the game lets the prosecution call those out separately (bluffing is allowed but risky). unsupported_claims: always [].
 
 ARGUMENT:
 """${argument.slice(0, 4000)}"""
