@@ -40,6 +40,7 @@ the rule a reviewer would need to catch it next time.
 | L27 | Toasts covered the reply box in conversations | CSS + playthrough |
 | L28 | The case generator thought away its budget and never wrote a case | tests (server and client) |
 | L29 | Too many objections, and no reason given | tests |
+| L30 | Speak button did nothing on David's phone | browser simulations + rule |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -384,3 +385,25 @@ evidence. Sustained." The player couldn't tell what was wrong or why the judge a
 - These appear inline, and the closing waits for the player before the verdict.
 
 Tests: `tests/guards.test.ts` "L29".
+
+## L30. Speak button did nothing on David's phone (Dec 2026)
+
+**What happened.** Tapping Speak showed "Stop", but no words appeared.
+
+**Likely causes** (we can't see the phone, so these are covered rather than proven):
+- On iPhone, Safari's recognizer ends at the first pause even when asked to keep listening.
+  The code treated that end as final.
+- Inside another app's built-in browser (a link tapped in the Claude app or a mail app), iOS
+  doesn't offer speech recognition, but the API can still appear to exist. Nothing happens.
+- Errors other than "blocked" were silent.
+
+**Guard.**
+- On iOS each session runs to a pause and the button starts another, keeping what was heard,
+  until the player taps Stop.
+- Every failure says what happened and what to do, including "open it in Safari itself". A
+  session that ends with nothing heard says so.
+- The box shows "Listening... talk now", and after 5 silent seconds a hint appears.
+
+Checked with stand-in recognizers in a browser that behave like iPhone Safari and like a
+blocked in-app browser. Rule: a real-device check is the only proof here; ask the player
+which browser they're in.
