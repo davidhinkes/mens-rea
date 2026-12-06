@@ -169,21 +169,22 @@ CASE: ${cf.title}. Charge: ${pr.chargeReduced && cf.lesserCharge ? cf.lesserChar
 WHAT THIS ARGUMENT IS FOR: ${what}
 AUDIENCE: ${audience}
 
-THE DEFENSE'S CASE BOARD (the only facts the lawyer may rely on; "Statement of" items are witness testimony, which counts as evidence but can be challenged):
+THE DEFENSE'S CASE NOTES (what the lawyer can back up: the prosecution's evidence, the lawyer's findings, and "Statement of" items, which are witness testimony that counts as evidence but can be challenged):
 ${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}
 
+THE PLAYER IS USUALLY NOT A LAWYER. Score the substance of the reasoning, not legal vocabulary.
 RUBRIC (each 0 or 1, then overall score 1-5):
-- legal_basis: cites or clearly applies a relevant rule of California law from the list above (juries need less law; judges need it)
-- evidence_cited: ids of board items the argument actually relies on
+- legal_basis: gives a sound legal REASON in any words, e.g. "they questioned her before reading her rights, so it can't be used" or "she didn't use force, the guard did". Naming the statute or case is a nice bonus, NEVER required, and its absence must not lower the score.
+- evidence_cited: ids of case-notes items the argument relies on, even if mentioned in plain words without naming the item
 - relevance: addresses the actual issue in front of this audience
-- persuasion: clear, organized, suited to the audience (judges want law, juries want a story)
-- unsupported_claims: factual claims NOT backed by the board (each one lowers the score; bluffing must not pay)
-Scale: 1 = harmful or empty, 2 = weak, 3 = adequate, 4 = strong, 5 = excellent and well-supported. Short arguments can score well if precise. The text may be voice-dictated: ignore missing punctuation and misheard legal terms; score what the lawyer meant.
+- persuasion: clear and suited to the audience (judges want reasons, juries want a story)
+- unsupported_claims: factual claims that contradict the case notes or invent facts not in them (lowers the score; bluffing must not pay). Reasonable inferences from the notes are fine.
+Scale: 1 = nonsense, off-topic or self-defeating (cannot win), 2 = weak (a real point buried or mostly unsupported), 3 = adequate (right idea, thin support), 4 = strong (right remedy, sound reason, backed by the notes), 5 = excellent (all of that, clear and compelling). A short plain-English argument that makes the right point with the right facts deserves a 4. The text may be voice-dictated: ignore missing punctuation and misheard terms; score what the lawyer meant.
 
 ARGUMENT:
 """${argument.slice(0, 4000)}"""
 
-This is also a teaching game: the player wants to learn how to argue well. Coach them like a sharp, kind trial-advocacy instructor. Be specific to what they actually wrote, quote short phrases of theirs where useful, and never invent facts that aren't on the board.
+This is also a teaching game: the player wants to learn how to argue well. Coach them like a sharp, kind trial-advocacy instructor teaching a smart non-lawyer. Don't nag about missing citations; if a rule would help, mention it once by name as a tip. Be specific to what they actually wrote, quote short phrases of theirs where useful, and never invent facts that aren't on the board.
 
 Reply with only JSON:
 {"score": 1-5, "legal_basis": 0|1, "evidence_cited": [ids], "relevance": 0|1, "persuasion": 0|1,
@@ -192,7 +193,7 @@ Reply with only JSON:
  "strengths": ["1-2 specific things that worked, max 20 words each; empty if nothing did"],
  "weaknesses": ["1-3 specific problems, max 20 words each, e.g. a missing rule citation, an unsupported claim, the wrong audience"],
  "tip": "the single most useful change for next time, max 30 words",
- "stronger_version": "a better version of their argument in 2-4 sentences, in the lawyer's voice, using only board items and real code rules"}`;
+ "stronger_version": "a better version of their argument in 2-4 sentences, in plain language a non-lawyer could say, using only facts from the case notes (a rule name may appear once)"}`;
   try {
     const r = await agent.json<Score>(prompt, { tier: TIER.evaluator, effort: "low", mock: { role: "evaluator" } });
     const score = Math.max(1, Math.min(5, Math.round(Number(r.score) || 3)));
@@ -346,7 +347,7 @@ Tasks:
 1. matchedId: the hidden motion this one is substantially asking for (same remedy and same legal theory, even if worded differently), else null.
 2. title: a proper caption for what the defense actually filed, e.g. "Motion to suppress statement (Miranda)".
 3. rule: the best-fitting rule id from the law list above.
-4. merit 0-3: legal merit of the motion as filed, given the law and the case board, including witness statements (0 frivolous, 3 strong). Matching a hidden motion does not by itself mean high merit.
+4. merit 0-3: legal merit of the motion as filed, given the law and the case notes, including witness statements (0 frivolous, 3 strong). The player is usually not a lawyer: judge the reasoning, not whether statutes are named. Matching a hidden motion does not by itself mean high merit.
 Reply with only JSON: {"matchedId": string|null, "title": string, "rule": string, "merit": 0-3}`;
   try {
     const r = await agent.json<MotionClass>(prompt, { tier: TIER.narration, mock: { role: "motion", factIds: open.map((m) => m.id) } });

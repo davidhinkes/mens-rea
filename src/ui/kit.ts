@@ -107,7 +107,7 @@ export function showDice(d: DiceResult, extra?: string): Promise<void> {
     const result = h("div", { style: { visibility: "hidden" } },
       h("div", { class: "mods" },
         h("div", null, `Roll ${d.roll}`),
-        d.mods.map((m) => h("div", null, `${m.value >= 0 ? "+" : "−"}${Math.abs(m.value)} ${m.label}`)),
+        d.mods.map((m) => h("div", null, m.value === 0 ? m.label : `${m.value >= 0 ? "+" : "−"}${Math.abs(m.value)} ${m.label}`)),
         h("div", { class: "tot" }, `Total ${d.total} vs difficulty ${d.dc}`)),
       h("div", { class: `verdict-word ${d.success ? "ok" : "no"}` }, d.roll === 20 ? "Critical success" : d.roll === 1 ? "Critical failure" : d.success ? "Success" : "Failure"),
       extra ? h("p", { class: "muted" }, extra) : null,

@@ -57,7 +57,11 @@ match Notion.
 
 - Case strength 0–100 = sum of active evidence weights. Suppressed items count 0; each
   finding that undercuts an item halves it (max twice).
-- Argument score 1–5 → modifier −3, −1, 0, +2, +4. Trial arguments shift strength by
+- Argument score 1–5 → modifier −8, −5, 0, +4, +7; a 1 (nonsense) can never win a motion or
+  counteroffer, even on a natural 20. The argument matters more than the die.
+- Scoring judges reasoning, not legal vocabulary: plain English counts fully; citing statutes
+  is a bonus, never required (D24). "Case notes" (formerly "the board") = prosecution evidence,
+  findings and witness statements; claims are checked against them. Trial arguments shift strength by
   (score − 3) × 3; the closing counts double.
 - Checks: d20 + skill (0–5) + modifiers ≥ difficulty.
 - Verdict: ≥ DC + 5 full acquittal; ≥ DC acquittal on the main charge (lesser charge

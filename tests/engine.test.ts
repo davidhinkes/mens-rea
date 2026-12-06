@@ -110,3 +110,20 @@ describe("open-ended play", () => {
 });
 
 function boardItemsCount(pr: { statements?: unknown[] }) { return pr.statements?.length ?? 0; }
+
+describe("argument gate", () => {
+  it("a nonsense argument can't win even on a natural 20", () => {
+    const career = newCareer("Test", "fallen_star");
+    const pr = newProgress(vance, career);
+    findFact(vance, pr, "f_no_warning");
+    expect(fileMotion(vance, pr, career, "m_suppress", 1, fixed(roll(20))).success).toBe(false);
+    expect(pr.suppressed).not.toContain("ev_statement");
+  });
+  it("a strong argument on an easy motion usually wins", () => {
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    findFact(vance, pr, "f_no_warning");
+    // DC 12; Precedent 0 + Strong +4: needs an 8 or better (65%)
+    expect(fileMotion(vance, pr, career, "m_suppress", 4, fixed(roll(8))).success).toBe(true);
+  });
+});

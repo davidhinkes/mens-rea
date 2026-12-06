@@ -89,8 +89,13 @@ export const BACKSTORIES: Record<BackstoryId, Backstory> = {
   },
 };
 
-/** Argument score (1..5) to modifier. */
-export const SCORE_MOD: Record<number, number> = { 1: -3, 2: -1, 3: 0, 4: 2, 5: 4 };
+/**
+ * Argument score (1..5) to roll modifier. The argument should matter more than the die:
+ * the spread (-8..+7) is close to the d20's own range, so the die mostly decides close calls.
+ */
+export const SCORE_MOD: Record<number, number> = { 1: -8, 2: -5, 3: 0, 4: 4, 5: 7 };
+/** An argument scored below this can't win a motion or a counteroffer, whatever the die says. */
+export const MIN_WINNING_SCORE = 2;
 export const MOTION_BASE_DC = 10;
 export const MOTION_UNSUPPORTED_PENALTY = 8;
 export const COURT_REVEAL_STRENGTH = 5;

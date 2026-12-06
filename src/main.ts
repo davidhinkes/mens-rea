@@ -6,7 +6,7 @@ import {
   pleaTierIndex, rollVerdict, scoreClosing, scoreCross, scoreOpening, setPhase,
   showToCharacter, startConversation, startingStrength, takeCase,
 } from "./engine/game";
-import { BACKSTORIES, SKILL_INFO } from "./engine/rules";
+import { BACKSTORIES, MIN_WINNING_SCORE, SCORE_MOD, SKILL_INFO } from "./engine/rules";
 import { PHASES, SKILLS, type BackstoryId, type Career, type CaseFile, type CaseProgress, type Conversation, type Line, type Skill } from "./engine/types";
 import { validateCase } from "./engine/validate";
 import { AgentError, getAgent, type Agent } from "./harness/agent";
@@ -200,7 +200,7 @@ function caseScreen() {
   return h("div", null, caseHeader(), body,
     h("nav", { class: "tabs" },
       h("button", { class: "on" }, "Case"),
-      h("button", { onclick: openBoard }, "Board"),
+      h("button", { onclick: openBoard }, "Notes"),
       h("button", { onclick: openDocs }, "Documents")));
 }
 
@@ -281,16 +281,16 @@ function motionsView() {
   const max = 3;
   const left = max - filed.length;
   return h("div", { class: "stack" },
-    h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions. Write yours the way you'd file it: what you want the court to do, the law that lets it, and the facts from your board that trigger it.`),
-    h("p", { class: "muted small" }, "Common motions: suppress evidence (Fourth Amendment, PC 1538.5) or a statement (Miranda); dismiss a count (PC 995); exclude or admit evidence before trial (in limine: EC 352, 1101, 1103); sanctions for lost evidence (Trombetta); discovery (Brady). The court decides how hard your motion is from its legal merit and what your board backs up."),
+    h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions. Say it in your own words: what you want the court to do, why it's unfair or illegal, and the facts from your case notes that show it. You don't need to cite statutes.`),
+    h("p", { class: "muted small" }, "Things defense lawyers commonly ask for: throw out evidence the police got illegally, or a confession taken without reading someone their rights; drop a charge the evidence doesn't support; keep unfair evidence away from the jury, or let in evidence about a witness's past; punish the other side for lost or destroyed evidence. How hard your motion is depends on whether the law really supports it and whether your case notes back it up."),
     filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp" }, d.body.includes("GRANTED") ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
     left > 0
       ? h("div", { class: "frame stack" }, h("div", { class: "section-title", style: { margin: 0 } }, `File a motion (${left} left)`),
-        composer("Your Honor, the defense moves to... because under [rule]... the record shows...", "File the motion", async (text, out) => {
+        composer("Your Honor, we ask the court to... because... and the facts show...", "File the motion", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `The clerk dockets your motion and ${c.judge.name} reads it`));
           const [mc, sc] = await Promise.all([
             classifyMotion(agent, c, p, text),
-            evaluate(agent, c, p, "motion", "A defense pretrial motion of the lawyer's own design. Judge whether it asks for a real remedy, cites the right law, and is backed by the board.", text),
+            evaluate(agent, c, p, "motion", "A defense pretrial motion of the lawyer's own design. Judge whether it asks for a real remedy, gives a sound legal reason (plain words are fine), and is backed by the case notes.", text),
           ]);
           const m = motionForClass(c, p, mc);
           const dc = motionDC(c, p, career!, m);
@@ -334,15 +334,15 @@ function composer(placeholder: string, submitLabel: string, run: (text: string, 
     btn.disabled = true; ta.disabled = true;
     try { await run(text, out); } catch (e) { out.replaceChildren(h("p", { class: "muted" }, agentErrorText(e))); btn.disabled = false; ta.disabled = false; }
   });
-  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("button", { class: "ghost small", onclick: openBoard }, "Check board"), h("span", { class: "spacer" }), btn), out);
+  return h("div", { class: "stack" }, ta, h("div", { class: "row" }, h("button", { class: "ghost small", onclick: openBoard }, "Check notes"), h("span", { class: "spacer" }), btn), out);
 }
 
-const SCORE_WORDS = ["", "Harmful", "Weak", "Adequate", "Strong", "Excellent"];
-const SCORE_MODS: Record<number, number> = { 1: -3, 2: -1, 3: 0, 4: 2, 5: 4 };
+const SCORE_WORDS = ["", "Nonsense", "Weak", "Adequate", "Strong", "Excellent"];
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}`;
 
 function scoreEffect(sc: Score, kind: ArgumentKind) {
-  const mod = SCORE_MODS[sc.score] ?? 0, shift = (sc.score - 3) * 3;
+  const mod = SCORE_MOD[sc.score] ?? 0, shift = (sc.score - 3) * 3;
+  if ((kind === "motion" || kind === "counter") && sc.score < MIN_WINNING_SCORE) return "Too weak to win, whatever the die says.";
   if (kind === "motion") return `${signed(mod)} to the judge's roll on this motion.`;
   if (kind === "counter") return `${signed(mod)} to your counteroffer roll.`;
   if (kind === "opening") return `Jury mood ${signed(Math.max(-2, Math.min(2, sc.score - 3)))}, and the prosecution's case ${signed(shift)}.`;
@@ -369,8 +369,8 @@ function scorePanel(sc: Score, kind: ArgumentKind) {
       h("div", null, h("div", { class: "phase-name" }, SCORE_WORDS[sc.score] ?? ""), h("p", { class: "small", style: { margin: 0 } }, sc.note))),
     h("div", { class: "effect" }, scoreEffect(sc, kind)),
     h("div", { class: "rubric" },
-      check(!!sc.legal_basis, "Legal basis", kind === "opening" || kind === "closing" || kind === "cross" ? "juries need less law" : "cite the rule"),
-      check(cited.length > 0, "Evidence from your board", cited.length ? cited.join(", ") : "none cited"),
+      check(!!sc.legal_basis, "Sound reasoning", "plain English is fine"),
+      check(cited.length > 0, "Backed by your case notes", cited.length ? cited.join(", ") : "nothing from your notes"),
       check(!!sc.relevance, "Relevance"),
       check(!!sc.persuasion, "Persuasion"),
       check(!sc.unsupported_claims.length, "No unsupported claims", sc.unsupported_claims.length ? sc.unsupported_claims.join("; ") : undefined)),
@@ -379,8 +379,8 @@ function scorePanel(sc: Score, kind: ArgumentKind) {
     sc.tip ? h("div", { class: "tip" }, h("div", { class: "coach-h" }, "Coach's tip"), h("p", { style: { margin: 0 } }, sc.tip)) : null,
     sc.stronger_version ? h("details", null, h("summary", null, "Hear a stronger version"), h("p", { class: "stronger" }, sc.stronger_version)) : null,
     h("details", { class: "small muted" }, h("summary", null, "How scoring works"),
-      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against the case board and California law (simplified). It checks four things: did you cite the law, point to evidence you actually have, address the real issue, and say it persuasively for this audience? Claims your board doesn't back up count against you."),
-      h("p", null, "1 Harmful (−3) · 2 Weak (−1) · 3 Adequate (0) · 4 Strong (+2) · 5 Excellent (+4). The number in brackets is added to the dice roll that follows.")));
+      h("p", { style: { marginTop: "8px" } }, "A neutral scorer reads your argument against your case notes and California law. It checks four things: is your reasoning sound (plain English is fine, no citations needed), is it backed by things in your case notes, does it address the real issue, and is it persuasive for this audience? Claims that contradict your notes or invent facts count against you."),
+      h("p", null, "1 Nonsense (can't win) · 2 Weak (−5) · 3 Adequate (0) · 4 Strong (+4) · 5 Excellent (+7). The number is added to the d20 roll, so a strong argument usually wins and a weak one usually loses; the die decides close calls.")));
 }
 
 // ---------- plea ----------
@@ -670,8 +670,9 @@ function openBoard() {
   if (!pr) return;
   const c = cf(), p = pr;
   const items = boardItems(c, p);
-  sheet(h("h2", null, "Case board"),
-    h("p", { class: "muted small" }, "The prosecution's evidence, weighted by how much it hurts you, plus what you've found. Only what's here counts in your arguments."),
+  sheet(h("h2", null, "Case notes"),
+    h("p", { class: "muted small" }, "Your working file: everything you can back up in court. The prosecution's evidence (the red bars show how much each piece hurts you), what you've dug up, and what witnesses told you on the record."),
+    h("p", { class: "muted small" }, "When you argue, the scorer checks your factual claims against these notes. Mention the facts in plain words; you don't need to name the items. A claim that isn't here, or contradicts it, counts against you. Nobody reads these out for you: you have to bring them up."),
     h("div", { class: "section-title" }, "prosecution's evidence"),
     items.filter((i) => i.kind === "evidence").map((i) => h("div", { class: `boarditem ${i.suppressed ? "out" : ""}` },
       h("div", { class: "row" }, h("b", { class: "spacer" }, i.title), i.suppressed ? h("span", { class: "tag good" }, "Suppressed") : i.weight < i.base ? h("span", { class: "tag good" }, "Weakened") : null),

@@ -15,11 +15,12 @@ export function check(
   dc: number,
   mods: { label: string; value: number }[],
   rng: Rng = defaultRng,
+  canWin = true,
 ): DiceResult {
   const roll = d20(rng);
   const kept = mods.filter((m) => m.value !== 0);
   const total = roll + kept.reduce((s, m) => s + m.value, 0);
   // A natural 20 always succeeds and a natural 1 always fails.
-  const success = roll === 20 ? true : roll === 1 ? false : total >= dc;
+  const success = !canWin ? false : roll === 20 ? true : roll === 1 ? false : total >= dc;
   return { label, roll, mods: kept, total, dc, success };
 }

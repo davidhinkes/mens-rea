@@ -2,7 +2,7 @@
 import { check, defaultRng, type Rng } from "./dice";
 import {
   BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS, MOTION_BASE_DC,
-  MOTION_UNSUPPORTED_PENALTY, SCORE_MOD,
+  MIN_WINNING_SCORE, MOTION_UNSUPPORTED_PENALTY, SCORE_MOD,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
@@ -328,7 +328,7 @@ export function motionForClass(cf: CaseFile, pr: CaseProgress, mc: MotionClass):
     name: mc.title || "Defense motion",
     summary: "A motion the defense raised on its own theory.",
     rule: mc.rule,
-    difficulty: Math.min(8, 8 - merit * 2 + 2),
+    difficulty: 8 - merit * 2,
     supportedBy: [],
     effects: merit >= 3 ? [{ kind: "strength", amount: -8 }, { kind: "jury", amount: 1 }] : merit === 2 ? [{ kind: "strength", amount: -5 }, { kind: "jury", amount: 1 }] : merit === 1 ? [{ kind: "strength", amount: -3 }] : [],
   };
@@ -342,7 +342,9 @@ export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motio
   ];
   const policeRule = ["Miranda", "4th Am / PC 1538.5", "EC 1400"].includes(m.rule);
   if (career.backstory === "ex_cop" && policeRule) mods.push({ label: "Ex-cop instincts", value: 2 });
-  const dice = check(m.name, motionDC(cf, pr, career, m), mods, rng);
+  const canWin = score >= MIN_WINNING_SCORE;
+  if (!canWin) mods.push({ label: "Argument too weak to win", value: 0 });
+  const dice = check(m.name, motionDC(cf, pr, career, m), mods, rng, canWin);
   pr.log.push(dice);
   pr.motionsFiled.push(m.id);
   if (dice.success) {
@@ -372,7 +374,8 @@ export function counterPlea(cf: CaseFile, pr: CaseProgress, career: Career, scor
     { label: "Rhetoric", value: career.skills.rhetoric },
     { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
     { label: "Reputation", value: clamp(career.reputation, -2, 3) },
-  ], rng);
+    ...(score < MIN_WINNING_SCORE ? [{ label: "Argument too weak to win", value: 0 }] : []),
+  ], rng, score >= MIN_WINNING_SCORE);
   pr.log.push(dice);
   if (dice.success) pr.offerImproved = true;
   return dice;
