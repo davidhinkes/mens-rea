@@ -476,7 +476,19 @@ Structured calls return JSON and are parsed loosely: the whole text, a fenced bl
 first bracket to the last. Every one of them has a safe fallback, such as a neutral score
 of 3 or a generic line, and a MockAgent answer (L10).
 
-### 2.3.5 Who decides what (R4)
+### 2.3.5 UI structure
+
+- **Screens only draw.** A screen function builds DOM from state; it doesn't call a model or
+  write documents while drawing. Work a phase needs (the plea offer, the epilogue) is
+  started by `followUp()` in `src/ui/flow.ts`, which runs after every save and at boot and
+  runs each job once (L25).
+- **The engine reports effects.** Scorers (`scoreOpening`, `scoreCross`, `scoreDirect`,
+  `scoreClosing`) return the `Effect` they applied (strength, jury mood, roll modifier). The
+  commentary only formats it and never recomputes game math (L4).
+- **Documents are append-only.** An offer document is written once, complete, after the
+  prosecutor's words arrive.
+
+### 2.3.6 Who decides what (R4)
 
 | Decision | Decided by |
 | --- | --- |
@@ -603,8 +615,12 @@ docs/lessons.md    failures, causes and guards
 src/engine/        pure game logic: types, legal code, dice, strength, phases, trial, validator
 src/harness/       Agent interface and backends (Sample, Api, Mock), prompts and loop (director)
 src/store/         Store interface: DbStore, ServerStore, LocalStore
-src/ui/            DOM helpers, dice overlay, portraits, rain, styles
-src/main.ts        screens and flow
+src/main.ts        boot and screen dispatch
+src/ui/state.ts    shared UI state (read live by importers; changed only through setters)
+src/ui/flow.ts     save, load, and follow-ups (plea offers, epilogue) started after state changes
+src/ui/screens/    title, office, case (intake, discovery), motions, plea, trial and verdict
+src/ui/            conversation (interviews and the stand), argue (composer, bluffs, commentary),
+                   sheets (notes, documents, evidence picker), kit (DOM helpers, dice, portraits, rain), styles
 content/cases/     handwritten cases (vance.json)
 server/            Go server and its tests
 scripts/           Playwright playthroughs (offline and live)

@@ -83,8 +83,10 @@ deliberate.
 scorers added `(score - 3) * k` instead of subtracting it.
 
 **Guard.** One convention, stated in the code: `strengthShift > 0` is worse for the defense.
-Every new effect gets a test of its direction. Test: `tests/trial.test.ts` "a strong defense
-argument weakens the People's case".
+Every new effect gets a test of its direction. Scorers return the `Effect` they applied, and
+the commentary only formats it, so the screen can't drift from the math. Tests:
+`tests/trial.test.ts` "L4: trial arguments" and "L4: scorers report exactly what they
+applied".
 
 ## L5. Clipped and overlapping text on phones (Dec 2026)
 
@@ -301,9 +303,14 @@ writes, so it's a guard, not a proof.
 ## L25. Verdict epilogue could be written twice (code review, Dec 2026)
 
 The verdict screen asked Claude for the epilogue while rendering, and saved it when the reply
-came. Two renders before the reply meant two requests and two "Epilogue" documents. Now there
-is one request per case. Rule: render functions shouldn't start model calls or write state;
-where one still does (the plea offer, the epilogue), guard it so it runs once.
+came. Two renders before the reply meant two requests and two "Epilogue" documents. The plea
+screen did the same with the offer, and then edited the saved offer document when the
+prosecutor's words arrived, breaking append-only documents.
+
+**Guard.** Screens only draw. Model calls a phase needs run from `followUp()` in
+`src/ui/flow.ts` after each save and at boot, once per job. The offer document is written
+once, complete. Rule: never call a model or write state inside a screen function; add the job
+to `followUp()` instead.
 
 ## L26. One tap replaced a saved career (code review, Dec 2026)
 

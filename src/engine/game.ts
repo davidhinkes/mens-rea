@@ -6,7 +6,7 @@ import {
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
-  LegalDoc, Line, Phase, Skill, Testimony,
+  ClaimCheck, Effect, LegalDoc, Line, Phase, Skill, Testimony,
 } from "./types";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -233,7 +233,7 @@ export function followLead(cf: CaseFile, pr: CaseProgress, career: Career, leadI
   if (!lead) return { ok: false, message: "No such lead.", found: [] };
   if (pr.leadsDone.includes(leadId)) return { ok: false, message: "Already done.", found: [] };
   if (pr.blocksLeft < lead.blocks) return { ok: false, message: "Not enough time before trial.", found: [] };
-  if (career.money < lead.money) return { ok: false, message: "You can't afford it.", found: [] };
+  if (career.money < lead.money) return { ok: false, message: `That costs $${lead.money}. You can't afford it.`, found: [] };
   pr.blocksLeft -= lead.blocks;
   career.money -= lead.money;
   pr.leadsDone.push(leadId);
@@ -271,9 +271,8 @@ export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Caree
   if (d.kind === "lead") {
     const lead = cf.leads.find((l) => l.id === d.id);
     if (lead && !pr.leadsDone.includes(lead.id)) {
-      if (pr.blocksLeft < lead.blocks) return { inv: { ...base, outcome: "refused", blocks: 0, money: 0 }, found: [], error: "Not enough time left before trial." };
-      if (career.money < lead.money) return { inv: { ...base, outcome: "refused", blocks: 0, money: 0 }, found: [], error: `That costs $${lead.money}. You can't afford it.` };
       const r = followLead(cf, pr, career, lead.id, rng);
+      if (!r.ok) return { inv: { ...base, outcome: "refused", blocks: 0, money: 0 }, found: [], error: r.message };
       const inv: Investigation = { ...base, narration: r.dice && !r.dice.success ? `${d.narration} ${lead.failText ?? "It comes to nothing."}` : d.narration, outcome: "lead", findings: r.found.map((f) => f.id), blocks: lead.blocks, money: lead.money };
       log.push(inv);
       return { inv, found: r.found, dice: r.dice };
@@ -376,7 +375,7 @@ export function fileMotion(cf: CaseFile, pr: CaseProgress, career: Career, motio
 /** Each bluff the prosecution has caught makes the court 2 harder to persuade. */
 export function credibilityPenalty(pr: CaseProgress) { return Math.max(0, -(pr.credibility ?? 0)) * 2; }
 
-export interface ClaimCheck { claim: string; contradicts: boolean; caught: boolean; dice?: DiceResult; }
+export type { ClaimCheck } from "./types";
 
 /**
  * Claims the lawyer made that aren't in the record. A claim that contradicts the record is
@@ -436,7 +435,7 @@ export function counterPlea(cf: CaseFile, pr: CaseProgress, career: Career, scor
   pr.pleaCountered = true;
   const dice = check("Counteroffer", 13, [
     { label: "Rhetoric", value: career.skills.rhetoric },
-    { label: `Argument (${score}/5)`, value: SCORE_MOD[score] ?? 0 },
+    { label: `Argument (${score}/5)`, value: argumentRollMod(score) },
     { label: "Reputation", value: clamp(career.reputation, -2, 3) },
   ], rng, score >= MIN_WINNING_SCORE);
   pr.log.push(dice);
@@ -467,19 +466,30 @@ export function acceptPlea(cf: CaseFile, pr: CaseProgress): NonNullable<CaseProg
 
 // ---------- trial ----------
 
-// A good defense argument weakens the People's case: strengthShift goes down.
-export function scoreOpening(pr: CaseProgress, score: number) {
-  pr.juryMood = clamp(pr.juryMood + (score - 3), -2, 2);
-  pr.strengthShift -= (score - 3) * 3;
+// A good defense argument weakens the People's case: strengthShift goes down (L4).
+// Each scorer returns the Effect it applied; the UI displays that and never recomputes it.
+
+/** What an argument score adds to its roll (counteroffer, closing). */
+export const argumentRollMod = (score: number) => SCORE_MOD[score] ?? 0;
+
+function applyEffect(pr: CaseProgress, strength: number, jury = 0, roll = 0): Effect {
+  const before = pr.juryMood;
+  pr.strengthShift += strength;
+  pr.juryMood = clamp(pr.juryMood + jury, -2, 2);
+  return { strength, jury: pr.juryMood - before, roll };
 }
 
-export function scoreCross(pr: CaseProgress, score: number) {
-  pr.strengthShift -= (score - 3) * 3;
+export function scoreOpening(pr: CaseProgress, score: number): Effect {
+  return applyEffect(pr, -(score - 3) * 3, score - 3);
 }
 
-export function scoreClosing(pr: CaseProgress, score: number) {
-  pr.closingMod = SCORE_MOD[score] ?? 0;
-  pr.strengthShift -= (score - 3) * 6;
+export function scoreCross(pr: CaseProgress, score: number): Effect {
+  return applyEffect(pr, -(score - 3) * 3);
+}
+
+export function scoreClosing(pr: CaseProgress, score: number): Effect {
+  pr.closingMod = argumentRollMod(score);
+  return applyEffect(pr, -(score - 3) * 6, 0, pr.closingMod);
 }
 
 /** Whether a ruling document granted the motion. Reads the ORDER line only: the judge's words may say either. */
@@ -540,12 +550,12 @@ export function harmInCourt(cf: CaseFile, pr: CaseProgress, witnessId: string, f
   return true;
 }
 
-export function scoreDirect(pr: CaseProgress, witnessId: string, score: number) {
-  const d = (score - 3) * 3;
-  pr.strengthShift -= d;
+export function scoreDirect(pr: CaseProgress, witnessId: string, score: number): Effect {
+  const e = applyEffect(pr, -(score - 3) * 3);
   const t = testimonyOf(pr, witnessId);
   t.directScore = score;
-  t.shift -= d;
+  t.shift += e.strength;
+  return e;
 }
 
 export interface CrossPlan { harmful: Fact[]; weakness?: string; dice?: DiceResult; impeached: boolean; }

@@ -191,12 +191,37 @@ export interface CaseProgress {
   contacts?: string[];                        // hidden characters the player has found
   statements?: Statement[];                   // testimony recorded during interviews
   credibility?: number;                       // 0 = clean; each bluff the prosecution catches costs 1
-  closingReview?: unknown;                    // evaluator commentary on the closing, shown after the verdict
-  promiseResults?: unknown[];
+  closingReview?: Review;                     // evaluator commentary on the closing, shown after the verdict
+  promiseResults?: ClaimCheck[];
   openingPromises?: { claim: string; contradicts: boolean }[]; // opening claims the evidence must later back up
   investigations?: Investigation[];
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
 }
+
+/** The evaluator's verdict on one argument (D24, D26). */
+export interface Score {
+  score: number; legal_basis: number; evidence_cited: string[]; relevance: number; persuasion: number;
+  unsupported_claims: string[]; note: string;
+  /** Factual claims not backed by the case notes. Not penalized here: the prosecution may call them. */
+  claims_outside_record: { claim: string; contradicts: boolean }[];
+  /** Teaching feedback (the game doubles as a lesson in argument). */
+  strengths: string[]; weaknesses: string[];
+  /** After-the-fact legal commentary: the specific code sections and cases that governed. */
+  law_notes: string;
+}
+
+/** A claim beyond the record and whether the prosecution caught it (D25). */
+export interface ClaimCheck { claim: string; contradicts: boolean; caught: boolean; dice?: DiceResult; }
+
+/** What an argument changed, as the engine applied it. The UI shows this; it never recomputes it. */
+export interface Effect {
+  strength: number;             // change to the People's case strength (positive hurts the defense)
+  jury: number;                 // change to jury mood
+  roll: number;                 // modifier this argument adds to its roll
+}
+
+/** A scored argument as shown in commentary: after bluff checks, with what it did. */
+export type Review = Score & { challenges?: ClaimCheck[]; original?: number; effect?: Effect; effectNote?: string };
 
 /** How a defense witness did on the stand. */
 export interface Testimony {

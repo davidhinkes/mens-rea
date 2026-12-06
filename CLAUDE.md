@@ -40,10 +40,13 @@ src/engine/    pure game logic: types, legal code, dice, case strength, phases, 
 src/harness/   Agent interface, SampleAgent (in-app Claude), MockAgent, prompts, conversation loop
 src/store/     Store interface: DbStore (artifact db), ServerStore (Go server), LocalStore
 server/        Go server: static files, Claude API proxy, save files (stdlib only)
-src/ui/        screens, dialogue, dice overlay, portraits, rain, styles
+src/main.ts    boot and screen dispatch
+src/ui/        state (shared, setters only), flow (save/load/follow-ups), conversation,
+               argue (composer, bluffs, commentary), sheets, kit, styles
+src/ui/screens title, office, case (intake/discovery), motions, plea, trial (+ verdict)
 content/       handwritten cases and the legal code (JSON)
 tests/         vitest unit tests for the engine
-docs/          design snapshot
+docs/          design (source of truth) and lessons
 ```
 
 ## Commands
@@ -73,7 +76,11 @@ while it runs.
 ## Conventions
 
 - Engine code is pure and unit-tested; UI never mutates game state directly, it calls
-  engine functions.
+  engine functions. Scorers return the `Effect` they applied; the UI formats it, never
+  recomputes it (L4).
+- Screens only draw: no model calls or document writes while rendering. Work a phase needs
+  goes in `followUp()` (`src/ui/flow.ts`) (L25). Shared UI state lives in `src/ui/state.ts`
+  and changes only through its setters.
 - Case files are validated (`src/engine/validate.ts`) before they reach the board, and
   never edited after that.
 - Transcripts and legal documents are append-only.

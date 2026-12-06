@@ -44,6 +44,10 @@ export const LEGAL_CODE: Rule[] = [
 
 export const ruleById = (id: string) => LEGAL_CODE.find((r) => r.id === id);
 
+/** How a character feels about the lawyer, from -3 to +3. */
+export const ATTITUDES = ["hostile", "cold", "wary", "neutral", "open", "warm", "trusting"] as const;
+export const attitudeWord = (a: number): string => ATTITUDES[Math.max(-3, Math.min(3, Math.round(a))) + 3];
+
 export const SKILL_INFO: Record<Skill, { name: string; color: string; blurb: string }> = {
   precedent: { name: "Precedent", color: "#c9a25a", blurb: "Recalls the code and what's admissible" },
   rhetoric: { name: "Rhetoric", color: "#d9775b", blurb: "Phrasing, persuasion, the closing line" },

@@ -90,3 +90,20 @@ describe("defense witnesses", () => {
     expect(typeof conv !== "string" && conv.questionsLeft).toBe(5);
   });
 });
+
+describe("L4: scorers report exactly what they applied", () => {
+  it("the Effect matches the change in strength and jury mood", () => {
+    for (const [fn, score] of [[scoreOpening, 5], [scoreOpening, 1], [scoreCross, 4], [scoreClosing, 2]] as const) {
+      const { pr } = setup();
+      pr.juryMood = 1;
+      const s0 = caseStrength(vance, pr), j0 = pr.juryMood;
+      const e = fn(pr, score);
+      expect(caseStrength(vance, pr) - s0).toBe(e.strength);
+      expect(pr.juryMood - j0).toBe(e.jury); // clamped: a +2 opening from mood 1 reports +1
+    }
+    const { pr } = setup();
+    const e = scoreDirect(pr, "teo", 4);
+    expect(e.strength).toBe(-3);
+    expect(pr.testimony?.teo.shift).toBe(-3);
+  });
+});

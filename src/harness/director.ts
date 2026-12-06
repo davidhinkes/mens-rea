@@ -6,8 +6,9 @@ import {
   prosecutionFileText, recordStatement, tryReveal,
   type CrossPlan, type InvestigationDecision, type MotionClass,
 } from "../engine/game";
-import { BACKSTORIES, LEGAL_CODE, SKILL_INFO } from "../engine/rules";
-import type { Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Line, MotionDef, Skill } from "../engine/types";
+import { attitudeWord, BACKSTORIES, LEGAL_CODE, SKILL_INFO } from "../engine/rules";
+import type { Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Line, MotionDef, Score, Skill } from "../engine/types";
+export type { Score } from "../engine/types";
 import { validateCase } from "../engine/validate";
 import type { Agent, Msg, Tool } from "./agent";
 import { TIER } from "./models";
@@ -21,9 +22,6 @@ const LEGAL = "CALIFORNIA LAW THE GAME USES (simplified; cite these ids):\n" +
 
 const charName = (cf: CaseFile, id: string) => cf.characters.find((c) => c.id === id)?.name ?? id;
 
-function attitudeWord(a: number) {
-  return ["hostile", "cold", "wary", "neutral", "open", "warm", "trusting"][a + 3] ?? "neutral";
-}
 
 function lineToMsg(cf: CaseFile, career: Career, l: Line, selfId: string): Msg | null {
   if (l.speaker.kind === "player") return { role: "user", content: `${career.name}: ${l.text}` };
@@ -174,16 +172,6 @@ export function cleanReply(t: string) {
 
 // ---------- evaluator ----------
 
-export interface Score {
-  score: number; legal_basis: number; evidence_cited: string[]; relevance: number; persuasion: number;
-  unsupported_claims: string[]; note: string;
-  /** Factual claims not backed by the case notes. Not penalized here: the prosecution may call them. */
-  claims_outside_record: { claim: string; contradicts: boolean }[];
-  /** Teaching feedback (the game doubles as a lesson in argument). */
-  strengths: string[]; weaknesses: string[];
-  /** After-the-fact legal commentary: the specific code sections and cases that governed. */
-  law_notes: string;
-}
 
 export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice";
 
