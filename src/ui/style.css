@@ -135,6 +135,9 @@ textarea::placeholder, input::placeholder { color: #6f6858; font-style: italic; 
 .earlier summary { cursor: pointer; color: var(--brass); font: 600 15px var(--sc); letter-spacing: .06em; }
 .earlier-talk { display: grid; gap: 12px; margin-top: 12px; opacity: .8; }
 .earlier-talk .section-title { margin: 4px 0 0; }
+.objections { gap: 12px; }
+.objection { gap: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.objection:first-of-type { border-top: 0; padding-top: 0; }
 .lines.static { overflow: visible; padding: 0; }
 .effect-line { font: 14px var(--type); color: var(--paper2); }
 .line.voice { border-left: 2px solid currentColor; padding-left: 12px; font-style: italic; }

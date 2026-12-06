@@ -108,6 +108,8 @@ replay the real prompt and check `stop_reason` (L28).
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
 - Bluffing (D25): score arguments as made; claims outside the case notes go to
   `challengeClaims`, where the prosecution may catch them (cost: score and credibility).
+  Only new facts count (never inferences); at most 2 objections per argument; every objection
+  shows its ground, the ruling and the reason (L29).
 - Strength sign: `strengthShift > 0` hurts the defense. Test the direction of every new
   effect (L4).
 - Phone layout (L5): opaque sticky bars, conversations stay pinned to the last line, streamed

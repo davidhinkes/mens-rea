@@ -83,11 +83,12 @@ export function openConversation(conv: Conversation) {
       const body = h("div", { class: "stack" }, h("p", { class: "thinking" }, "The jury takes in the cross-examination"));
       sheet(h("h2", null, `Your cross of ${ch.name}`), body);
       const record = transcriptText(c, conv.lines);
-      const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, record), "cross");
+      const objections = h("div");
+      const sc = await checkBluffs(await evaluate(agent, c, p, "cross", `Cross-examination of prosecution witness ${ch.name}. Score how well the questions exposed weaknesses, contradictions or bias.`, record), "cross", objections);
       sc.effect = scoreCross(p, sc.score);
       addDoc(p, "note", `Cross-examination of ${ch.name}`, `${record}\n\n— Commentary —\n${critiqueText(sc)}`);
       save(); rerender();
-      body.replaceChildren(commentaryPanel(sc, "cross"));
+      body.replaceChildren(objections, commentaryPanel(sc, "cross"));
       return;
     }
     if (onDirect && asked && !p.testimony?.[ch.id]?.done) {

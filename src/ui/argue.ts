@@ -1,11 +1,12 @@
 // The shared argument composer, bluff checks and the commentary panel (D25, D26).
 import { boardItems, challengeClaims } from "../engine/game";
-import { type Review } from "../engine/types";
+import { type ClaimCheck, type Review } from "../engine/types";
 import { type ArgumentKind, type Score } from "../harness/director";
-import { diceLine, h, showDice, toast } from "./kit";
+import { diceLine, h, toast } from "./kit";
 import { career, pr, cf, agentErrorText } from "./state";
 import { save } from "./flow";
 import { openBoard } from "./sheets";
+import { objectionLines } from "./words";
 
 export function composer(placeholder: string, submitLabel: string, run: (text: string, out: HTMLElement) => Promise<void>) {
   const ta = h("textarea", { placeholder, "aria-label": placeholder }) as HTMLTextAreaElement;
@@ -27,25 +28,35 @@ export const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Mat
 export type Checked = Review;
 
 /** Let the prosecution try to call out claims that aren't in the record. */
-export async function checkBluffs(sc: Score, kind: ArgumentKind, inline?: HTMLElement): Promise<Checked> {
+/**
+ * The People challenge claims beyond the record (D25). Each challenged claim is shown as a real
+ * exchange: the objection and its ground, the judge's ruling with the reason, the dice and the
+ * rule, inline in `into` where the player can read it (L29). Unchallenged claims show only in
+ * the commentary.
+ */
+export async function checkBluffs(sc: Score, kind: ArgumentKind, into: HTMLElement): Promise<Checked> {
   const c = cf(), p = pr!;
   if (!sc.claims_outside_record?.length || kind === "advice") return sc;
   const r = challengeClaims(c, p, career!, sc.claims_outside_record, sc.score);
-  const callOut = kind === "closing" ? `"Objection, Your Honor. Counsel is arguing facts not in evidence." "Sustained. The jury will disregard that."`
-    : kind === "cross" ? `"Objection. Assumes facts not in evidence." "Sustained."`
-    : kind === "counter" ? `"Nice try. Show me where that's in the file."` : `"The People object: nothing in the record supports that."`;
-  for (const x of r.results) {
-    const msg = x.caught
-      ? `${c.prosecutor.name}: ${callOut} ${x.dice ? "Your claim" : "That contradicts the record"}: “${x.claim}”`
-      : `The prosecution lets it pass: “${x.claim}”`;
-    if (inline) {
-      // Shown in the flow of the hearing, not as a separate roll the player has to sit through.
-      inline.append(h("div", { class: `line system ${x.caught ? "bad" : ""}` }, msg), x.dice ? diceLine(x.dice) : "");
-    } else if (x.dice) await showDice(x.dice, msg);
-    else toast(msg, 5000);
-  }
+  const shown = r.results.filter((x) => x.challenged);
+  if (shown.length) into.append(objectionBlock(kind, shown));
   save();
   return { ...sc, score: r.score, challenges: r.results, original: sc.score };
+}
+
+const OBJECTION_LAW: Partial<Record<ArgumentKind, string>> = {
+  closing: "CALCRIM 222: what the lawyers say is not evidence. In closing, counsel may argue what the evidence means and fair inferences from it, but may not add facts the jury never heard.",
+  cross: "EC 765 / 767: the court controls how witnesses are questioned. A question that assumes a fact no one has testified to is improper, because the jury hears the fact in the question itself.",
+};
+
+export function objectionBlock(kind: ArgumentKind, list: ClaimCheck[]): HTMLElement {
+  const law = OBJECTION_LAW[kind];
+  return h("div", { class: "frame stack objections" },
+    h("div", { class: "section-title", style: { margin: 0 } }, list.length === 1 ? "Objection" : `Objections (${list.length})`),
+    list.map((x) => h("div", { class: "stack objection" },
+      objectionLines(kind, x, cf().prosecutor.name, cf().judge.name).map((t, i) => h("div", { class: `line system ${i === 0 ? "" : x.caught ? "bad" : "good"}` }, t)),
+      x.dice ? diceLine(x.dice) : h("div", { class: "line dice" }, "No roll: it contradicts the record outright, so the objection is automatic."))),
+    law ? h("p", { class: "small muted", style: { margin: 0 } }, `The rule: ${law}`) : null);
 }
 
 /** Put into words what the engine says an argument did. Formatting only: no game math here (L4). */
@@ -64,9 +75,13 @@ export function effectText(sc: Review, kind: ArgumentKind) {
   return text ? `${text}.${extra}` : extra.trim();
 }
 
+const claimOutcome = (x: ClaimCheck) => !x.challenged && !x.caught ? "not in your notes; the People didn't object."
+  : x.caught ? (x.contradicts ? "contradicts the record; objection sustained." : "not in evidence; objection sustained.")
+  : "not in evidence; objection overruled, so it got past.";
+
 export function critiqueText(sc: Checked) {
   return [`Score ${sc.score}/5 (${SCORE_WORDS[sc.score]}). ${sc.note}`,
-    sc.challenges?.length ? `Off the record: ${sc.challenges.map((x) => `"${x.claim}" (${x.caught ? "called out" : "slipped past"})`).join("; ")}` : "",
+    sc.challenges?.length ? `Off the record: ${sc.challenges.map((x) => `"${x.claim}" (${claimOutcome(x)}${x.why ? ` ${x.why}` : ""})`).join("; ")}` : "",
     sc.strengths.length ? `Worked: ${sc.strengths.join(" ")}` : "",
     sc.weaknesses.length ? `Hurt it: ${sc.weaknesses.join(" ")}` : "",
     sc.law_notes ? `The law: ${sc.law_notes}` : ""].filter(Boolean).join("\n");
@@ -94,7 +109,7 @@ export function commentaryPanel(sc: Checked, kind: ArgumentKind) {
     kind === "opening" && sc.claims_outside_record?.length ? h("div", null, h("div", { class: "coach-h bad" }, "Promises the evidence must keep"),
       h("ul", null, sc.claims_outside_record.map((x) => h("li", null, x.claim)))) : null,
     sc.challenges?.length ? h("div", null, h("div", { class: "coach-h bad" }, "Off the record"),
-      h("ul", null, sc.challenges.map((x) => h("li", null, `“${x.claim}” — ${x.caught ? (x.contradicts ? "contradicts the record; called out" : "called out by the prosecution") : "slipped past the prosecution"}`))),
+      h("ul", null, sc.challenges.map((x) => h("li", null, `“${x.claim}” — ${claimOutcome(x)}${x.why ? ` ${x.why}` : ""}`))),
       sc.original !== undefined && sc.original !== sc.score ? h("p", { class: "small muted", style: { margin: "4px 0 0" } }, `Caught bluffs cost you: score ${sc.original} → ${sc.score}, and the court trusts you less.`) : null) : null,
     sc.strengths.length ? h("div", null, h("div", { class: "coach-h good" }, "What worked"), h("ul", null, sc.strengths.map((x) => h("li", null, x)))) : null,
     sc.weaknesses.length ? h("div", null, h("div", { class: "coach-h bad" }, "What hurt it"), h("ul", null, sc.weaknesses.map((x) => h("li", null, x)))) : null,

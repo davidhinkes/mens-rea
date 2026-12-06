@@ -201,7 +201,7 @@ RUBRIC (each 0 or 1, then overall score 1-5):
 - evidence_cited: ids of case-notes items the argument relies on, even if mentioned in plain words without naming the item
 - relevance: addresses the actual issue in front of this audience
 - persuasion: clear and suited to the audience (judges want reasons, juries want a story)
-- claims_outside_record: factual claims the lawyer made that are NOT backed by the case notes (invented or unconfirmed), each with "contradicts": true if it flatly contradicts something in the notes. Reasonable inferences from the notes are fine and don't count. Witness statements count as backed.
+- claims_outside_record: specific FACTS the lawyer asserted that the case notes don't contain: who did or saw what, times, amounts, documents, events, things a witness said. At most 3, the most important first. For each: "contradicts": true only if it flatly contradicts a note; and "why": one plain sentence that names the note involved and says what it actually shows or what's missing (e.g. "The incident report says Briggs was at the door; nothing says he was on his phone." or "No witness has said the floor was mopped; that came from Priya's maintenance log only if you found it, and you haven't."). Do NOT list: argument about what the evidence means, reasonable inferences from the notes, characterizations ("a desperate grandmother", "a bully"), rhetorical questions, appeals to reasonable doubt or the burden of proof, or anything a witness statement backs. In a closing or opening, arguing inferences is the lawyer's job: only new facts count.
 SCORE THE ARGUMENT AS MADE: judge it as if its claims were true. Do NOT lower the score for claims_outside_record; the game lets the prosecution try to call those out separately (bluffing is allowed but risky). unsupported_claims: always [].
 Scale: 1 = nonsense, off-topic or self-defeating (cannot win), 2 = weak (a real point buried or mostly unsupported), 3 = adequate (right idea, thin support), 4 = strong (right remedy, sound reason, backed by the notes), 5 = excellent (all of that, clear and compelling). A short plain-English argument that makes the right point with the right facts deserves a 4. The text may be voice-dictated: ignore missing punctuation and misheard terms; score what the lawyer meant.
 
@@ -213,7 +213,7 @@ The player reads your notes only AFTER the ruling, as commentary on what happene
 Reply with only JSON:
 {"score": 1-5, "legal_basis": 0|1, "evidence_cited": [ids], "relevance": 0|1, "persuasion": 0|1,
  "unsupported_claims": [],
- "claims_outside_record": [{"claim": "short paraphrase", "contradicts": true|false}],
+ "claims_outside_record": [{"claim": "short paraphrase", "contradicts": true|false, "why": "what the notes show or lack, naming the note"}],
  "note": "the one-sentence verdict on the argument, max 25 words",
  "strengths": ["1-2 specific things that worked, max 20 words each; empty if nothing did"],
  "weaknesses": ["1-3 specific problems, max 20 words each, e.g. a weak link in the reasoning, a claim beyond the notes, the wrong audience"],
@@ -222,7 +222,7 @@ Reply with only JSON:
     const r = await agent.json<Score>(prompt, { tier: TIER.evaluator, mock: { role: "evaluator" } });
     const score = Math.max(1, Math.min(5, Math.round(Number(r.score) || 3)));
     const list = (x: unknown) => (Array.isArray(x) ? x.map(String).filter(Boolean).slice(0, 3) : []);
-    const outside = Array.isArray(r.claims_outside_record) ? r.claims_outside_record.filter((c) => c && c.claim).slice(0, 3).map((c) => ({ claim: String(c.claim), contradicts: !!c.contradicts })) : [];
+    const outside = Array.isArray(r.claims_outside_record) ? r.claims_outside_record.filter((c) => c && c.claim).slice(0, 3).map((c) => ({ claim: String(c.claim), contradicts: !!c.contradicts, why: c.why ? String(c.why).slice(0, 300) : undefined })) : [];
     return {
       ...r, score, evidence_cited: list(r.evidence_cited), unsupported_claims: [], claims_outside_record: outside, note: String(r.note ?? ""),
       strengths: list(r.strengths), weaknesses: list(r.weaknesses), law_notes: String(r.law_notes ?? ""),

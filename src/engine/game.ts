@@ -2,11 +2,11 @@
 import { check, defaultRng, type Rng } from "./dice";
 import {
   ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, CROSS_QUESTIONS, DIRECT_QUESTIONS, HARM_IN_COURT, IMPEACH_DC,
-  MAX_DEFENSE_WITNESSES, MIN_WINNING_SCORE, SCORE_MOD,
+  MAX_DEFENSE_WITNESSES, MAX_OBJECTIONS, MIN_WINNING_SCORE, SCORE_MOD,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
-  ClaimCheck, Effect, LegalDoc, Line, Phase, Skill, Testimony,
+  ClaimCheck, Effect, LegalDoc, Line, OutsideClaim, Phase, Skill, Testimony,
 } from "./types";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -398,11 +398,15 @@ export type { ClaimCheck } from "./types";
  */
 export function challengeClaims(
   cf: CaseFile, pr: CaseProgress, career: Career,
-  claims: { claim: string; contradicts: boolean }[], score: number, rng: Rng = defaultRng,
+  claims: OutsideClaim[], score: number, rng: Rng = defaultRng,
 ): { score: number; results: ClaimCheck[] } {
   const results: ClaimCheck[] = [];
   let s = score;
-  for (const c of claims.slice(0, 3)) {
+  // A real prosecutor picks their spots: the most damaging claims (contradictions first), at most
+  // MAX_OBJECTIONS of them. The rest go unchallenged and cost nothing (L29).
+  const ranked = [...claims.slice(0, 3)].sort((a, b) => Number(b.contradicts) - Number(a.contradicts));
+  for (const c of ranked.slice(MAX_OBJECTIONS)) results.push({ ...c, caught: false, challenged: false });
+  for (const c of ranked.slice(0, MAX_OBJECTIONS)) {
     let caught = c.contradicts;
     let dice: DiceResult | undefined;
     if (!caught) {
@@ -412,8 +416,10 @@ export function challengeClaims(
       caught = dice.success;
     }
     if (caught) { s = Math.max(Math.min(s, 2), s - 1); pr.credibility = (pr.credibility ?? 0) - 1; }
-    results.push({ claim: c.claim, contradicts: c.contradicts, caught, dice });
+    results.push({ ...c, caught, dice, challenged: true });
   }
+  // Show challenged claims first, in the order they were raised.
+  results.sort((a, b) => Number(!!b.challenged) - Number(!!a.challenged));
   return { score: s, results };
 }
 
@@ -422,14 +428,14 @@ export function challengeClaims(
  * prosecution's closing ("Counsel promised you footage. Where is it?"). Each one the
  * prosecutor makes stick costs a point of jury mood.
  */
-export function brokenPromises(cf: CaseFile, pr: CaseProgress, career: Career, unkept: { claim: string; contradicts: boolean }[], rng: Rng = defaultRng): ClaimCheck[] {
+export function brokenPromises(cf: CaseFile, pr: CaseProgress, career: Career, unkept: OutsideClaim[], rng: Rng = defaultRng): ClaimCheck[] {
   const out: ClaimCheck[] = [];
   for (const c of unkept.slice(0, 3)) {
     const dice = { ...check(`${cf.prosecutor.name} reminds the jury`, 10 + career.skills.composure,
       [{ label: "Prosecutor's preparation", value: 2 + cf.difficulty }], rng), against: true };
     pr.log.push(dice);
     if (dice.success) pr.juryMood = clamp(pr.juryMood - 1, -2, 2);
-    out.push({ claim: c.claim, contradicts: c.contradicts, caught: dice.success, dice });
+    out.push({ ...c, caught: dice.success, dice });
   }
   return out;
 }

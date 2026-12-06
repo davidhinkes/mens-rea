@@ -22,14 +22,15 @@ export function pleaView() {
       ? h("details", { class: "frame" }, h("summary", { class: "sc", style: { cursor: "pointer", color: "var(--brass)" } }, "Counter the offer (once)"),
         composer("Your counteroffer", "Make the counteroffer", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `${c.prosecutor.name} considers it`));
-          const sc = await checkBluffs(await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text), "counter");
+          const objections = h("div");
+          const sc = await checkBluffs(await evaluate(agent, c, p, "counter", `Counter to the plea offer "${tier.terms}"`, text), "counter", objections);
           addDoc(p, "note", "Your counteroffer", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
           const dice = counterPlea(c, p, career!, sc.score);
           sc.effect = { strength: 0, jury: 0, roll: argumentRollMod(sc.score) };
           if (sc.score < MIN_WINNING_SCORE) sc.effectNote = "Too weak to win, whatever the die says.";
           save();
           await showDice(dice, dice.success ? "The prosecutor sweetens the deal." : "The prosecutor holds firm.");
-          out.replaceChildren(commentaryPanel(sc, "counter"));
+          out.replaceChildren(objections, commentaryPanel(sc, "counter"));
           out.append(h("button", { class: "small", onclick: () => rerender() }, dice.success ? "See the new offer" : "Back to the offer"));
         }))
       : h("p", { class: "muted small" }, p.offerImproved ? "Your counter moved the prosecutor." : "The prosecutor wouldn't budge on your counter."),

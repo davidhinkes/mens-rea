@@ -107,3 +107,41 @@ describe("L28: the case generator gets a budget it can finish in, and the law id
     expect(director).toMatch(/tier: TIER\.generator, effort: "low"/);
   });
 });
+
+describe("L29: objections are few, chosen, and explained", () => {
+  const claims = [
+    { claim: "A", contradicts: false, why: "No note says A." },
+    { claim: "B", contradicts: true, why: "The report says not-B." },
+    { claim: "C", contradicts: false, why: "No one has said C." },
+  ];
+  it("the People object to at most two claims, contradictions first; the rest cost nothing", async () => {
+    const { challengeClaims, newCareer, newProgress } = await import("../src/engine/game");
+    const career = newCareer("T", "local_kid");
+    const pr = newProgress(vance, career);
+    const r = challengeClaims(vance, pr, career, claims, 4, () => 0.999);
+    const challenged = r.results.filter((x) => x.challenged);
+    expect(challenged.map((x) => x.claim)).toEqual(["B", "A"]);
+    expect(r.results.find((x) => x.claim === "C")).toMatchObject({ challenged: false, caught: false });
+    expect(pr.credibility).toBe(-2); // two caught, not three
+    expect(r.results.every((x) => x.why)).toBe(true); // the reason travels with the claim
+  });
+  it("the courtroom lines give the ground, the ruling and the reason", async () => {
+    const { objectionLines } = await import("../src/ui/words");
+    const lines = (kind: "closing" | "cross", x: Parameters<typeof objectionLines>[1]) => objectionLines(kind, x, "DDA Kerr", "Judge Ochoa");
+    const sustained = lines("closing", { ...claims[1], caught: true, challenged: true });
+    expect(sustained[0]).toMatch(/misstating the evidence: B/);
+    expect(sustained[1]).toMatch(/Sustained\. The report says not-B\./);
+    const overruled = lines("closing", { ...claims[0], caught: false, challenged: true });
+    expect(overruled[0]).toMatch(/facts not in evidence: A/);
+    expect(overruled[1]).toMatch(/Overruled.*No note says A\./);
+    expect(lines("cross", { ...claims[0], caught: true })[1]).toMatch(/Sustained\. No note says A\. Rephrase/);
+  });
+});
+
+describe("L29: quoted claims read naturally mid-sentence", () => {
+  it("lowercases a leading article or pronoun, keeps names", async () => {
+    const { midSentence } = await import("../src/ui/words");
+    expect(midSentence("The officer laughed at her.")).toBe("the officer laughed at her");
+    expect(midSentence("Ruth never left the store")).toBe("Ruth never left the store");
+  });
+});

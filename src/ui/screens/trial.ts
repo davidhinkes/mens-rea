@@ -3,11 +3,12 @@ import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClos
 import { MAX_DEFENSE_WITNESSES } from "../../engine/rules";
 import { type Review, type CaseFile } from "../../engine/types";
 import { evaluate, promisesKept } from "../../harness/director";
-import { h, portrait, showDice, toast } from "../kit";
+import { diceLine, h, portrait, showDice, toast } from "../kit";
 import { rerender, go, setPr, agent, career, pr, cf, dollars } from "../state";
 import { save } from "../flow";
 import { outcomeLabel } from "./office";
 import { composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
+import { midSentence } from "../words";
 import { talk } from "../conversation";
 
 export function trialView() {
@@ -65,20 +66,33 @@ export function trialView() {
         promisesKept(agent, c, p, promises.map((x) => x.claim)),
         evaluate(agent, c, p, "closing", "Defense closing argument to the jury: it may only argue from evidence actually admitted", text),
       ]);
+      // What happens in the courtroom shows inline, readable, before the jury goes out (L29).
+      const hearing = h("div", { class: "stack" });
+      out.replaceChildren(hearing);
       const unkept = promises.filter((_, i) => !kept[i]);
       if (unkept.length) {
         const res = brokenPromises(c, p, career!, unkept);
-        for (const x of res) await showDice(x.dice!, x.caught
-          ? `${c.prosecutor.name}, in the People's closing: "In opening, counsel told you ${x.claim.replace(/\.$/, "")}. Did you hear one witness say that? Neither did I." The jury notices.`
-          : `The prosecutor doesn't press your unkept promise: “${x.claim}”`);
+        hearing.append(h("div", { class: "frame stack objections" },
+          h("div", { class: "section-title", style: { margin: 0 } }, "The People's rebuttal"),
+          res.map((x) => h("div", { class: "stack objection" },
+            h("div", { class: "line system" }, `In your opening you told the jury: “${x.claim.replace(/[.!?]+$/, "")}.” No evidence at trial backed that up.`),
+            h("div", { class: `line system ${x.caught ? "bad" : "good"}` }, x.caught
+              ? `${c.prosecutor.name}: "In opening, counsel promised you ${midSentence(x.claim)}. Did you hear one witness say that? Neither did I." The jury notices: their mood toward you drops.`
+              : `${c.prosecutor.name} doesn't press it. The broken promise passes without comment.`),
+            diceLine(x.dice!))),
+          h("p", { class: "small muted", style: { margin: 0 } }, "Why: an opening statement previews what the evidence will show. When it doesn't show it, the other side gets to say so (CALCRIM 222: what the lawyers say is not evidence).")));
         p.promiseResults = res;
         save();
       }
-      const sc = await checkBluffs(rawClosing, "closing");
+      const sc = await checkBluffs(rawClosing, "closing", hearing);
       sc.effect = scoreClosing(p, sc.score);
       addDoc(p, "note", "Defense closing argument", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
       p.closingReview = sc;
       save();
+      if (hearing.childElementCount) {
+        // Let the player read what happened before the verdict replaces the screen.
+        await new Promise<void>((done) => hearing.append(h("button", { class: "wide", onclick: () => done() }, "The jury retires to deliberate")));
+      }
       out.replaceChildren(h("p", { class: "thinking" }, "The jury retires to deliberate"));
       await new Promise((r) => setTimeout(r, 1200));
       const { dice, result } = rollVerdict(c, p, career!);

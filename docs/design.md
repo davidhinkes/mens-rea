@@ -298,6 +298,11 @@ to excellent (diversion or dismissal). A successful counter moves the offer one 
   - A claim that contradicts the record is caught automatically.
   - An unsupported one is caught on a check: d20 + 2 + case difficulty vs 10 + your
     Composure.
+- **Few objections, explained** (L29). Only specific new facts count, never inferences or
+  characterizations. The prosecution challenges at most 2 per argument, contradictions first.
+  Each challenge shows the objection's ground, the judge's ruling with the reason (what the
+  record shows or lacks), the dice and the rule: CALCRIM 222 for argument, EC 765/767 for
+  questions.
 - **The cost of getting caught.** Each catch costs 1 point of argument score (never below 2
   by itself) and 1 credibility. Each lost credibility point adds 2 to later motion targets
   and drags the verdict roll.

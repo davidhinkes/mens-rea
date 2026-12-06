@@ -39,6 +39,7 @@ the rule a reviewer would need to catch it next time.
 | L26 | One tap replaced a saved career | rule |
 | L27 | Toasts covered the reply box in conversations | CSS + playthrough |
 | L28 | The case generator thought away its budget and never wrote a case | tests (server and client) |
+| L29 | Too many objections, and no reason given | tests |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -357,3 +358,29 @@ Rule: before giving a model a big job, replay the real prompt against the API an
 **Also.** A shell command piped `go test` into `tail`, which hid a failing test, and the
 commit went out. Railway's build runs the tests and refused it. Rule: run test commands with
 `set -o pipefail`, or don't pipe them.
+
+## L29. Too many objections, and no reason given (Dec 2026)
+
+**What happened.** Closings drew a string of objections, each the same canned "facts not in
+evidence. Sustained." The player couldn't tell what was wrong or why the judge agreed.
+
+**Causes.**
+- The scorer listed anything it couldn't match to the notes, including reasonable inferences
+  and characterizations ("a desperate grandmother"), which are fair argument in a closing.
+- The prosecution objected to every listed claim. Real prosecutors pick their spots.
+- The objection and ruling were fixed strings. The claim's reason was never asked for, so
+  there was nothing specific to say.
+
+**Guard.**
+- The scorer lists only specific new facts (at most 3), never inferences, characterizations
+  or reasonable-doubt argument. Each comes with `why`: the note involved and what it shows or
+  lacks.
+- The People object to at most `MAX_OBJECTIONS` (2) per argument, contradictions first. The
+  rest go unchallenged and cost nothing.
+- Each objection shows as an exchange: the ground (facts not in evidence, misstating the
+  evidence, assumes facts), the judge's ruling with the reason, the dice and the rule
+  (CALCRIM 222 for argument, EC 765/767 for questions). Promises from the opening that went
+  unkept show the same way.
+- These appear inline, and the closing waits for the player before the verdict.
+
+Tests: `tests/guards.test.ts` "L29".

@@ -205,15 +205,22 @@ export interface Score {
   score: number; legal_basis: number; evidence_cited: string[]; relevance: number; persuasion: number;
   unsupported_claims: string[]; note: string;
   /** Factual claims not backed by the case notes. Not penalized here: the prosecution may call them. */
-  claims_outside_record: { claim: string; contradicts: boolean }[];
+  claims_outside_record: OutsideClaim[];
   /** Teaching feedback (the game doubles as a lesson in argument). */
   strengths: string[]; weaknesses: string[];
   /** After-the-fact legal commentary: the specific code sections and cases that governed. */
   law_notes: string;
 }
 
+/** A factual claim the lawyer made that the case notes don't back (D25). */
+export interface OutsideClaim {
+  claim: string;
+  contradicts: boolean;         // flatly contradicts the record
+  why?: string;                 // what the record lacks or says instead, naming the note (L29)
+}
+
 /** A claim beyond the record and whether the prosecution caught it (D25). */
-export interface ClaimCheck { claim: string; contradicts: boolean; caught: boolean; dice?: DiceResult; }
+export interface ClaimCheck extends OutsideClaim { caught: boolean; dice?: DiceResult; challenged?: boolean; }
 
 /** What an argument changed, as the engine applied it. The UI shows this; it never recomputes it. */
 export interface Effect {

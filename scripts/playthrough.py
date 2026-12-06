@@ -94,7 +94,11 @@ async def main():
         await pg.screenshot(path=f"{SHOTS}/13e-defense-after.png", full_page=True)
         await pg.click("text=The defense rests"); await pg.wait_for_timeout(300)
         await pg.fill("textarea", "Reasonable doubt: the force came from the guard, the floor was wet, and the footage vanished. Acquit on robbery.")
-        await pg.click("text=Deliver the closing"); await dice()
+        await pg.click("text=Deliver the closing"); await pg.wait_for_timeout(1500)
+        await pg.screenshot(path=f"{SHOTS}/13f-closing-objections.png", full_page=True)
+        if await pg.locator("text=The jury retires to deliberate").count():
+            await pg.click("button:has-text('The jury retires to deliberate')")
+        await pg.wait_for_selector(".dice-bg", timeout=10000)
         await dice()
         await pg.screenshot(path=f"{SHOTS}/14-verdict.png", full_page=True)
         await pg.click("nav.tabs >> text=Documents"); await pg.wait_for_timeout(300)
