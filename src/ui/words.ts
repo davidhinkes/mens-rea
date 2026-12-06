@@ -6,11 +6,6 @@ import type { ArgumentKind } from "../harness/director";
 export function objectionLines(kind: ArgumentKind, x: ClaimCheck, P: string, J: string): string[] {
   const claim = x.claim.replace(/[.!?]+$/, "");
   const why = x.why?.trim() || (x.contradicts ? "That isn't what the record shows." : "Nothing in the record supports that.");
-  if (x.withdrawn) return [objectionLines(kind, { ...x, withdrawn: false }, P, J)[0],
-    kind === "closing" ? `You: "Withdrawn, Your Honor." ${J}: "The jury will disregard it." ${why}`
-    : kind === "cross" ? `You: "I'll withdraw the question." ${J}: "Move on, counsel." ${why}`
-    : kind === "motion" ? `You withdraw the point. ${J}: "The court won't consider it." ${why}`
-    : `You let it go. ${why} Backing down costs you some leverage.`];
   if (kind === "closing") return [
     `${P}: "Objection, Your Honor. ${x.contradicts ? "Counsel is misstating the evidence" : "Counsel is arguing facts not in evidence"}: ${claim}."`,
     x.caught

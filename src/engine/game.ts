@@ -399,41 +399,32 @@ export function objectionsTo(claims: OutsideClaim[]): { objected: OutsideClaim[]
   return { objected: ranked.slice(0, MAX_OBJECTIONS), unchallenged: ranked.slice(MAX_OBJECTIONS) };
 }
 
-/** Objected claims the defense can answer: the ones that don't flatly contradict the record. */
-export const answerable = (claims: OutsideClaim[]) => objectionsTo(claims).objected.filter((c) => !c.contradicts);
-
 /**
- * The judge rules on the People's objections (D25, D34). Every roll is the player's:
- * - A claim that contradicts the record is sustained outright. No roll.
- * - For the rest the defense answers once: withdraw them (each costs a point of argument score,
- *   credibility kept), or stand by them on one roll of yours, d20 + Composure vs 12 + case
- *   difficulty. Win and they stand; lose and each is sustained.
+ * The People object and the judge rules at once (D25, D34). No back-and-forth:
+ * - A claim that contradicts the record is sustained outright.
+ * - An unsupported one is ruled on a hidden roll of the player's: d20 + Composure vs 12 + case
+ *   difficulty. Win and it's overruled; lose and it's sustained. The player sees only the ruling.
  * A sustained claim costs 1 point of argument score (never below 2 on its own) and 1 credibility,
  * which makes later motions harder and sours the jury.
  */
 export function challengeClaims(
   cf: CaseFile, pr: CaseProgress, career: Career,
-  claims: OutsideClaim[], score: number, standBy: boolean, rng: Rng = defaultRng,
-): { score: number; results: ClaimCheck[]; dice?: DiceResult } {
+  claims: OutsideClaim[], score: number, rng: Rng = defaultRng,
+): { score: number; results: ClaimCheck[] } {
   const { objected, unchallenged } = objectionsTo(claims);
   let s = score;
-  const lose = (credibility: boolean) => { s = Math.max(Math.min(s, 2), s - 1); if (credibility) pr.credibility = (pr.credibility ?? 0) - 1; };
-  const open = objected.filter((c) => !c.contradicts);
-  let dice: DiceResult | undefined;
-  if (open.length && standBy) {
-    dice = check(open.length > 1 ? "You stand by your claims" : "You stand by your claim", 12 + cf.difficulty,
-      [{ label: "Composure", value: career.skills.composure }], rng);
-    pr.log.push(dice);
-  }
   const results: ClaimCheck[] = objected.map((c) => {
-    if (c.contradicts) { lose(true); return { ...c, caught: true, challenged: true }; }
-    if (!standBy) { lose(false); return { ...c, caught: false, withdrawn: true, challenged: true }; }
-    const caught = !dice!.success;
-    if (caught) lose(true);
+    let caught = c.contradicts;
+    if (!caught) {
+      const dice = check("The judge rules on the objection", 12 + cf.difficulty, [{ label: "Composure", value: career.skills.composure }], rng);
+      pr.log.push(dice);
+      caught = !dice.success;
+    }
+    if (caught) { s = Math.max(Math.min(s, 2), s - 1); pr.credibility = (pr.credibility ?? 0) - 1; }
     return { ...c, caught, challenged: true };
   });
   for (const c of unchallenged) results.push({ ...c, caught: false, challenged: false });
-  return { score: s, results, dice };
+  return { score: s, results };
 }
 
 /**

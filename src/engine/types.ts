@@ -219,7 +219,7 @@ export interface OutsideClaim {
 }
 
 /** A claim beyond the record and whether the prosecution caught it (D25). */
-export interface ClaimCheck extends OutsideClaim { caught: boolean; challenged?: boolean; withdrawn?: boolean; }
+export interface ClaimCheck extends OutsideClaim { caught: boolean; challenged?: boolean; }
 
 /** What an argument changed, as the engine applied it. The UI shows this; it never recomputes it. */
 export interface Effect {

@@ -60,16 +60,15 @@ describe("L20: every roll is the player's (D34)", () => {
     const career = newCareer("T", "local_kid");
     const pr = newProgress(vance, career);
     const before = pr.log.length;
-    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, true, () => 0.999);
-    expect(r.dice?.label).toMatch(/^You stand by/);
-    expect(r.dice?.success).toBe(true);
-    expect(r.results[0].caught).toBe(false); // your success is good for you
+    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, () => 0.999);
+    expect(pr.log[before].success).toBe(true);
+    expect(r.results[0].caught).toBe(false); // the roll's success is good for you
     brokenPromises(pr, [{ claim: "y", contradicts: false }]);
-    expect(pr.log.length).toBe(before + 1); // only the roll you chose to make
+    expect(pr.log.length).toBe(before + 1); // promises roll nothing
   });
   it("UI wording: success is success, colored for you", async () => {
     const { resultWord } = await import("../src/ui/kit");
-    const d = { label: "You stand by your claim", roll: 15, mods: [], total: 15, dc: 12, success: true };
+    const d = { label: "The judge rules on the objection", roll: 15, mods: [], total: 15, dc: 12, success: true };
     expect(resultWord(d)).toBe("success");
     expect(resultWord({ ...d, success: false })).toBe("failure");
   });
@@ -120,7 +119,7 @@ describe("L29: objections are few, chosen, and explained", () => {
     const { challengeClaims, newCareer, newProgress } = await import("../src/engine/game");
     const career = newCareer("T", "local_kid");
     const pr = newProgress(vance, career);
-    const r = challengeClaims(vance, pr, career, claims, 4, true, () => 0.001);
+    const r = challengeClaims(vance, pr, career, claims, 4, () => 0.001);
     const challenged = r.results.filter((x) => x.challenged);
     expect(challenged.map((x) => x.claim)).toEqual(["B", "A"]);
     expect(r.results.find((x) => x.claim === "C")).toMatchObject({ challenged: false, caught: false });

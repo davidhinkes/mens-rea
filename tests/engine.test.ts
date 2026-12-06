@@ -150,31 +150,19 @@ describe("bluffing", () => {
     const r = challengeClaims(vance, pr, career, [
       { claim: "the camera footage shows the guard grabbing her", contradicts: false },
       { claim: "Ruth never had the pills", contradicts: true },
-    ], 4, true, fixed(roll(2)));
-    expect(r.dice?.success).toBe(false); // your roll, and you lost it
+    ], 4, fixed(roll(2)));
     expect(r.results.map((x) => x.caught)).toEqual([true, true]);
     expect(r.score).toBe(2);
     expect(pr.credibility).toBe(-2);
     expect(motionTarget(pr, career, 3, 3)).toBe(dcBefore + 4);
   });
-  it("standing by a claim and winning the roll keeps it", async () => {
+  it("the judge can overrule an objection to an unsupported claim", async () => {
     const { challengeClaims } = await import("../src/engine/game");
     const career = newCareer("Test", "ex_cop");
     const pr = newProgress(vance, career);
-    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, true, fixed(roll(19)));
-    expect(r.dice?.success).toBe(true);
+    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }], 4, fixed(roll(19)));
     expect(r.results[0].caught).toBe(false);
     expect(r.score).toBe(4);
-  });
-  it("withdrawing costs a point of score but no credibility, and nobody rolls", async () => {
-    const { challengeClaims } = await import("../src/engine/game");
-    const career = newCareer("Test", "ex_cop");
-    const pr = newProgress(vance, career);
-    const r = challengeClaims(vance, pr, career, [{ claim: "x", contradicts: false }, { claim: "y", contradicts: false }], 4, false);
-    expect(r.dice).toBeUndefined();
-    expect(r.results.every((x) => x.withdrawn && !x.caught)).toBe(true);
-    expect(r.score).toBe(2);
-    expect(pr.credibility ?? 0).toBe(0);
   });
 });
 

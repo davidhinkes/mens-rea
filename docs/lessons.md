@@ -269,10 +269,9 @@ The access code was removed so anyone can play. Every call now bills David's Ant
 the record: ... success" in green, which looks like good news. It was their success.
 
 **Guard.** First, rolls by the other side were marked `against` and worded "against you".
-That still confused David, so the other side no longer rolls at all (D34): the player answers
-an objection and makes the one roll, and success is always green. Tests:
-`tests/guards.test.ts` "L20". Rule: never add a roll for an opponent. If the other side acts,
-give the player a response, then one roll of theirs decides.
+That still confused David, so the other side no longer rolls at all (D34). Objections are ruled on at
+once on a hidden roll of the player's, and success is always green. Tests:
+`tests/guards.test.ts` "L20". Rule: never add a roll for an opponent; keep rulings to one step.
 
 ## L21. Why a roll couldn't succeed was never shown (code review, Dec 2026)
 

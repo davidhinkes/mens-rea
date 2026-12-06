@@ -108,11 +108,11 @@ replay the real prompt and check `stop_reason` (L28).
   list, examines its own witnesses (leading draws an objection), and the engine decides what
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
 - Bluffing (D25, D34): score arguments as made; the People object to claims outside the case
-  notes, and the player withdraws them or stands by them on one roll (`challengeClaims`).
-- Every roll is the player's (D34): the other side never rolls, success is always good for
-  the player, green; failure red.
+  notes and the judge rules at once on a hidden roll (`challengeClaims`); no back-and-forth.
   Only new facts count (never inferences); at most 2 objections per argument; every objection
   shows its ground, the ruling and the reason (L29).
+- Every roll is the player's (D34): the other side never rolls, success is always good for
+  the player, green; failure red.
 - Strength sign: `strengthShift > 0` hurts the defense. Test the direction of every new
   effect (L4).
 - Phone layout (L5): opaque sticky bars, conversations stay pinned to the last line, streamed

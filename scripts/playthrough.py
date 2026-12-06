@@ -20,16 +20,6 @@ async def main():
                     await pg.click(".dice-bg >> text=Continue")
                 else:
                     break
-        async def answer(choice, shot):
-            # The People object; the player withdraws or stands by the claims (D34).
-            btn = pg.locator(f".objections button:has-text('{choice}')")
-            for _ in range(20):
-                if await btn.count():
-                    await pg.screenshot(path=f"{SHOTS}/{shot}.png", full_page=True)
-                    await btn.first.click(); await pg.wait_for_timeout(300)
-                    return
-                await pg.wait_for_timeout(250)
-            errs.append(f"no objection to answer at {shot}")
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.on("console", lambda m: errs.append("console:"+m.text) if m.type == "error" else None)
         if os.environ.get("MR_ACCESS"):
@@ -66,9 +56,7 @@ async def main():
         await pg.click(".sheet >> text=Close")
         await pg.click("text=Close discovery"); await pg.wait_for_timeout(300)
         await pg.fill(".frame textarea", "Your Honor, the defense moves to suppress Ruth's statement under Miranda and Seibert: Officer Doyle questioned her before warning her.")
-        await pg.click("button:has-text('File the motion')")
-        await answer("Stand by", "08a-objection"); await dice()
-        await pg.wait_for_timeout(1500)
+        await pg.click("button:has-text('File the motion')"); await pg.wait_for_timeout(2600)
         await pg.screenshot(path=f"{SHOTS}/08-assess.png")
         await dice()
         await pg.wait_for_timeout(600)
@@ -89,7 +77,6 @@ async def main():
         await pg.screenshot(path=f"{SHOTS}/12-cross.png")
         await pg.click(".convo-head button"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f"{SHOTS}/12b-thinking.png")
-        await answer("Withdraw", "12d-cross-objection")
         await dice(); await pg.wait_for_timeout(500)
         await pg.screenshot(path=f"{SHOTS}/12c-crossfeedback.png")
         await pg.click(".sheet >> text=Close"); await pg.wait_for_timeout(300)
@@ -107,8 +94,7 @@ async def main():
         await pg.screenshot(path=f"{SHOTS}/13e-defense-after.png", full_page=True)
         await pg.click("text=The defense rests"); await pg.wait_for_timeout(300)
         await pg.fill("textarea", "Reasonable doubt: the force came from the guard, the floor was wet, and the footage vanished. Acquit on robbery.")
-        await pg.click("text=Deliver the closing")
-        await answer("Stand by", "13g-closing-answer"); await dice(); await pg.wait_for_timeout(500)
+        await pg.click("text=Deliver the closing"); await pg.wait_for_timeout(1500)
         await pg.screenshot(path=f"{SHOTS}/13f-closing-objections.png", full_page=True)
         if await pg.locator("text=The jury retires to deliberate").count():
             await pg.click("button:has-text('The jury retires to deliberate')")
