@@ -43,6 +43,7 @@ the rule a reviewer would need to catch it next time.
 | L30 | Speak button did nothing on David's phone | browser simulations + rule |
 | L31 | Scoring felt harsh | calibration script + test |
 | L32 | Witnesses said "ask me the proper way" and narrated the game | test + prompt rule |
+| L33 | A queued save could land on another career (#2) | test |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -462,3 +463,15 @@ told everything in the same reply, or said a paragraph twice.
 - `finalTools`: a step that has replied and only records a statement or offers choices ends the
   turn. Tests: `tests/api.test.ts` "L32". Rule: any tool the model must call before replying
   goes in `preambleTools`; any it calls after goes in `finalTools`.
+
+## L33. A queued save could land on another career (Dec 2026, #2)
+
+**What happened.** A review found that a save waiting behind a slow one, after the player switched
+sync codes, was written to the new code's career.
+
+**Cause.** The store looked up its player id and serialized the game state when the save ran,
+not when it was queued. Switching codes changed the id on the same store object.
+
+**Guard.** Saves fix their destination and data when queued, and each sync code gets its own
+store (`ServerStore.player` is read-only). Test: `tests/guards.test.ts` "L33". Rule: anything
+queued for later captures what it needs at enqueue time.

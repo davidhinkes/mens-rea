@@ -5,7 +5,7 @@ import { SKILLS, type BackstoryId } from "../../engine/types";
 import { ServerStore, setPlayerId, validPlayerId } from "../../store/store";
 import { ApiAgent, apiHeaders, setAccessCode } from "../../harness/api";
 import { h, toast } from "../kit";
-import { rerender, go, setCareer, setPr, vance, agent, store, career, pr, saveCareer } from "../state";
+import { rerender, go, setCareer, setPr, vance, agent, store, career, pr, saveCareer, setStore } from "../state";
 import { loadSave } from "../flow";
 
 export function titleScreen() {
@@ -50,7 +50,7 @@ export function syncPanel(st: ServerStore) {
     h("div", { class: "row", style: { marginTop: "10px" } }, input,
       h("button", { class: "small", onclick: async () => {
         if (!validPlayerId(input.value)) { toast("That isn't a sync code."); return; }
-        setPlayerId(input.value); st.player = input.value.trim();
+        setPlayerId(input.value); setStore(new ServerStore(input.value.trim())); // a new store per code (L33)
         await loadSave(); rerender(); toast(career ? `Welcome back, ${career.name}.` : "No career on that code yet.");
       } }, "Use it")));
 }

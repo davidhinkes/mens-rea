@@ -147,3 +147,34 @@ describe("L29: quoted claims read naturally mid-sentence", () => {
   });
 });
 
+
+describe("L33: a queued save stays with the career that made it (#2)", () => {
+  it("destination and data are fixed when the save is queued", async () => {
+    const { ServerStore } = await import("../src/store/store");
+    const real = globalThis.fetch;
+    const puts: { url: string; body: string }[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let first = true;
+    globalThis.fetch = (async (url: string, o?: RequestInit) => {
+      if (first) { first = false; await held; }
+      puts.push({ url: String(url), body: String(o?.body) });
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    try {
+      const a = new ServerStore("player-aaaaaaaa");
+      const state = { name: "Sam", money: 100 };
+      const p1 = a.set("career", state);
+      state.money = 200;
+      const p2 = a.set("career", state);             // waits behind the slow first save
+      state.money = 999;                              // later changes don't leak into it
+      const b = new ServerStore("player-bbbbbbbb");   // the player switches sync codes
+      const p3 = b.set("career", { name: "Other" });
+      release();
+      await Promise.all([p1, p2, p3]);
+      const toA = puts.filter((x) => x.url.includes("player-aaaaaaaa"));
+      expect(toA.map((x) => JSON.parse(x.body).money)).toEqual([100, 200]);
+      expect(puts.filter((x) => x.url.includes("player-bbbbbbbb")).map((x) => JSON.parse(x.body).name)).toEqual(["Other"]);
+    } finally { globalThis.fetch = real; }
+  });
+});

@@ -27,9 +27,11 @@ class DbStore implements Store {
     return typeof raw === "string" ? (JSON.parse(raw) as T) : null;
   }
   set(key: string, value: unknown) {
-    // One write at a time per document.
+    // One write at a time per document. The document and the data are fixed when the save is
+    // queued, not when it runs (L33).
+    const ref = this.ref(key), doc = { json: JSON.stringify(value), at: Date.now() };
     const prev = this.queue.get(key) ?? Promise.resolve();
-    const next = prev.catch(() => {}).then(() => this.ref(key).set({ json: JSON.stringify(value), at: Date.now() }));
+    const next = prev.catch(() => {}).then(() => ref.set(doc));
     this.queue.set(key, next);
     return next;
   }
@@ -59,7 +61,7 @@ class LocalStore implements Store {
 export class ServerStore implements Store {
   readonly kind = "server" as const;
   private queue = new Map<string, Promise<void>>();
-  constructor(public player: string) {}
+  constructor(readonly player: string) {} // one store per sync code: switching codes makes a new one (L33)
   private url(key: string) { return `api/store/${encodeURIComponent(this.player)}/${encodeURIComponent(key)}`; }
   async get<T>(key: string) {
     const r = await fetch(this.url(key), { headers: apiHeaders() });
@@ -68,9 +70,12 @@ export class ServerStore implements Store {
     return (await r.json()) as T;
   }
   set(key: string, value: unknown) {
+    // Destination and data are fixed when the save is queued, so a save waiting behind a slow one
+    // still goes to the career that made it, with the state it had then (L33).
+    const url = this.url(key), body = JSON.stringify(value);
     const prev = this.queue.get(key) ?? Promise.resolve();
     const next = prev.catch(() => {}).then(async () => {
-      const r = await fetch(this.url(key), { method: "PUT", headers: { "Content-Type": "application/json", ...apiHeaders() }, body: JSON.stringify(value) });
+      const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json", ...apiHeaders() }, body });
       if (!r.ok) throw new Error(`save failed: ${r.status}`);
     });
     this.queue.set(key, next);
