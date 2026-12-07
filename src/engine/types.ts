@@ -184,7 +184,7 @@ export interface CaseProgress {
   conversations: Conversation[];
   docs: LegalDoc[];
   log: DiceResult[];
-  trialStep?: "list" | "opening" | "cross" | "defense" | "closing" | "done";
+  trialStep?: "list" | "opening" | "cross" | "defense" | "closing" | "deliberation" | "done";
   defenseWitnesses?: string[];                // filed witness list (disclosed to the People)
   testimony?: Record<string, Testimony>;      // defense witnesses who took the stand
   admitted?: string[];                        // defense facts the jury heard: testimony on the stand or admitted exhibits

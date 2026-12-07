@@ -44,6 +44,7 @@ the rule a reviewer would need to catch it next time.
 | L31 | Scoring felt harsh | calibration script + test |
 | L32 | Witnesses said "ask me the proper way" and narrated the game | test + prompt rule |
 | L33 | A queued save could land on another career (#2) | test |
+| L34 | A reload reopened the closing (#3) | playthrough check + rule |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -475,3 +476,21 @@ not when it was queued. Switching codes changed the id on the same store object.
 **Guard.** Saves fix their destination and data when queued, and each sync code gets its own
 store (`ServerStore.player` is read-only). Test: `tests/guards.test.ts` "L33". Rule: anything
 queued for later captures what it needs at enqueue time.
+
+## L34. A reload reopened the closing (Dec 2026, #3)
+
+**What happened.** After delivering the closing, a reload before the jury went out showed the
+closing box again. Submitting it again added a second closing document and applied its objections
+and score twice.
+
+**Causes.**
+- The step only moved past the closing when the verdict came in, so the save held the closing's
+  effects but no record that it was delivered.
+- The objection check, and the broken-promise rebuttal, each saved partway through, so a reload
+  could keep some effects of an argument and still offer it again.
+
+**Guard.** The closing's effects and `trialStep = "deliberation"` are saved in one save, and
+deliberation has its own screen to resume from. `checkBluffs` never saves; each screen saves once
+its whole action is done. The verdict and its document are saved together. Check:
+`scripts/playthrough.py` reloads after the closing and fails if it reopens. Rule: an action's
+effects and the step that records it was taken are saved together, once.

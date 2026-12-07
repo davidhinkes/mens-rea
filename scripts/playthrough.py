@@ -110,8 +110,15 @@ async def main():
         await pg.fill("textarea", "Reasonable doubt: the force came from the guard, the floor was wet, and the footage vanished. Acquit on robbery.")
         await pg.click("text=Deliver the closing"); await pg.wait_for_timeout(1500)
         await pg.screenshot(path=f"{SHOTS}/13f-closing-objections.png", full_page=True)
-        if await pg.locator("text=The jury retires to deliberate").count():
-            await pg.click("button:has-text('The jury retires to deliberate')")
+        # L34 (#3): reload before the jury goes out. The game must resume with the jury out,
+        # never with the closing open to submit again.
+        await pg.wait_for_timeout(500)
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        await pg.click("text=Continue as"); await pg.wait_for_timeout(600)
+        if await pg.locator("text=Deliver the closing").count(): errs.append("L34: the closing reopened after a reload")
+        if not await pg.locator("text=Your closing is in").count(): errs.append("L34: no deliberation screen after a reload")
+        await pg.screenshot(path=f"{SHOTS}/13h-resumed.png", full_page=True)
+        await pg.click("button:has-text('The jury retires to deliberate')")
         await pg.wait_for_selector(".dice-bg", timeout=10000)
         await dice()
         await pg.screenshot(path=f"{SHOTS}/14-verdict.png", full_page=True)

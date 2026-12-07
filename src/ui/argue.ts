@@ -4,7 +4,6 @@ import { type ClaimCheck, type Review } from "../engine/types";
 import { type ArgumentKind, type Score } from "../harness/director";
 import { h, toast } from "./kit";
 import { career, pr, cf, agentErrorText } from "./state";
-import { save } from "./flow";
 import { openBoard } from "./sheets";
 import { objectionLines } from "./words";
 
@@ -38,7 +37,8 @@ export async function checkBluffs(sc: Score, kind: ArgumentKind, into: HTMLEleme
   const r = challengeClaims(c, p, career!, sc.claims_outside_record, sc.score);
   const shown = r.results.filter((x) => x.challenged);
   if (shown.length) into.append(objectionBlock(kind, shown));
-  save();
+  // No save here: the caller saves once, with the argument's own effect, so a reload can't leave
+  // the objections applied and the argument still open to resubmit (L34).
   return { ...sc, score: r.score, challenges: r.results, original: sc.score };
 }
 

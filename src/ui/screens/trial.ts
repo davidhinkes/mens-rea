@@ -15,6 +15,13 @@ export function trialView() {
   const c = cf(), p = pr!;
   const step = p.trialStep ?? "opening";
   if (step === "list") return witnessListView(() => { p.trialStep = "opening"; });
+  if (step === "deliberation") {
+    // Resumed after a reload: the closing is in and its effects are saved (L34).
+    const out = h("div", { class: "stack" });
+    out.append(h("p", null, "Your closing is in. The jury has the case."),
+      h("button", { class: "wide", onclick: () => deliberate(out) }, "The jury retires to deliberate"));
+    return out;
+  }
   if (step === "opening") {
     return h("div", { class: "stack" },
       h("p", null, `Courtroom 3, ${c.judge.name} presiding. Twelve tired Los Angeles County jurors in the box. ${c.prosecutor.name} has opened for the prosecution.`),
@@ -97,25 +104,34 @@ export function trialView() {
               : `${c.prosecutor.name} doesn't press it. The broken promise passes without comment.`))),
           h("p", { class: "small muted", style: { margin: 0 } }, "Why: an opening statement previews what the evidence will show. When it doesn't show it, the other side gets to say so (CALCRIM 222: what the lawyers say is not evidence).")));
         p.promiseResults = res;
-        save();
       }
       const sc = await checkBluffs(rawClosing, "closing", hearing);
       sc.effect = scoreClosing(p, sc.score);
       addDoc(p, "note", "Defense closing argument", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
       p.closingReview = sc;
+      // One save for the whole closing: its effects and the move to deliberation land together, so
+      // a reload resumes with the jury out, never with the closing open again (L34).
+      p.trialStep = "deliberation";
       save();
       if (hearing.childElementCount) {
         // Let the player read what happened before the verdict replaces the screen.
         await new Promise<void>((done) => hearing.append(h("button", { class: "wide", onclick: () => done() }, "The jury retires to deliberate")));
       }
-      out.replaceChildren(h("p", { class: "thinking" }, "The jury retires to deliberate"));
-      await new Promise((r) => setTimeout(r, 1200));
-      const { dice, result } = rollVerdict(c, p, career!);
-      save();
-      await showDice(dice, `The jury returns: ${outcomeLabel(result.outcome).toLowerCase()}.`);
-      addDoc(p, "verdict", "Verdict", result.text);
-      save(); rerender(); window.scrollTo(0, 0);
+      await deliberate(out);
     }));
+}
+
+/** The jury deliberates and returns: one roll of the player's. */
+async function deliberate(out: HTMLElement) {
+  const c = cf(), p = pr!;
+  if (p.result) { rerender(); return; } // already decided
+  out.replaceChildren(h("p", { class: "thinking" }, "The jury retires to deliberate"));
+  await new Promise((r) => setTimeout(r, 1200));
+  const { dice, result } = rollVerdict(c, p, career!);
+  addDoc(p, "verdict", "Verdict", result.text);
+  save(); // the verdict and its document together
+  await showDice(dice, `The jury returns: ${outcomeLabel(result.outcome).toLowerCase()}.`);
+  rerender(); window.scrollTo(0, 0);
 }
 
 /** Pick and file the defense witness list (PC 1054.3). */
