@@ -108,17 +108,25 @@ export function openConversation(conv: Conversation) {
     busy = true; send.disabled = true; ta.value = ""; quick.replaceChildren();
     lines.append(lineEl(c, { speaker: { kind: "player" }, text, at: Date.now() }));
     scroll();
-    if (onDirect) {
-      // EC 767: no leading your own witness. The People object; the judge rules.
+    if (onDirect && !/^\*[^*]+\*$/.test(text)) {
+      // EC 767: no leading your own witness. The People object; the judge rules, with the testimony
+      // so far in view (D38). Showing an exhibit (an *action*) is never a question.
       const wait = h("div", { class: "line system thinking" }, "");
       lines.append(wait); scroll();
-      const lead = await isLeading(agent, text);
+      const earlier = conv.lines.filter((l) => l.speaker.kind !== "system").slice(-8)
+        .map((l) => `${l.speaker.kind === "player" ? "Q" : "A"}: ${l.text}`).join("\n");
+      const lead = await isLeading(agent, text, earlier);
       wait.remove();
       if (lead.leading) {
+        const hostile = (p.attitudes[ch.id] ?? 0) < 0 && ch.id !== c.clientId;
         addLine(conv, { kind: "player" }, text);
-        sys(`Objection, Your Honor: leading. ${c.judge.name}: "Sustained. Rephrase, counsel."${lead.why ? ` (${lead.why})` : ""}`);
-        save(); busy = false; send.disabled = false; updateHead();
-        return;
+        if (hostile) {
+          sys(`Objection, Your Honor: leading. ${c.judge.name}: "Overruled. The witness is plainly hostile; counsel may lead." (EC 767 lets the court allow leading questions when the interests of justice require it.)`);
+        } else {
+          sys(`Objection, Your Honor: leading. ${c.judge.name}: "Sustained. Rephrase, counsel."${lead.why ? ` ${lead.why.replace(/\.?$/, ".")}` : ""}${lead.rephrase ? ` Try asking it openly: "${lead.rephrase.replace(/^"|"$/g, "")}"` : ""}`);
+          save(); busy = false; send.disabled = false; updateHead();
+          return;
+        }
       }
     }
     const replyTxt = h("div", { class: "txt typing" });

@@ -108,7 +108,8 @@ replay the real prompt and check `stop_reason` (L28).
   and the number needed, then the judge rules on one roll (no separate Roll button).
 - Trial (D29, D30, D35, D36): the People call their witnesses in their order and the direct
   comes before each cross; examinations have no question limit; the defense files a witness
-  list, examines its own witnesses (leading draws an objection), and the engine decides what
+  list, examines its own witnesses (leading draws an objection, ruled with the testimony so far
+  in view; a hostile witness may be led, D38), and the engine decides what
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
 - Scoring (D37): one question per kind of argument, does it clear the bar for its purpose; the
   rubric checks explain the score, never add up to it. Falling short costs half what clearing earns.

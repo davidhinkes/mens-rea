@@ -302,16 +302,27 @@ Reply with only JSON: {"exchanges": [{"q": "question", "a": "answer"}]}`;
 }
 
 /** Is a question on direct examination leading (suggesting its own answer)? EC 767. */
-export async function isLeading(agent: Agent, question: string): Promise<{ leading: boolean; why: string }> {
-  const prompt = `Rule on a California evidence objection (Evidence Code 767: leading questions are not allowed on direct examination).
-A question is LEADING if it suggests the answer the lawyer wants: "Isn't it true that...", "You saw him grab her, didn't you?", "The floor was wet, right?", "Did he grab your collar and pull you back?" when the witness hasn't said so.
-NOT leading: open questions (what, where, when, who, how, why, describe, tell the jury, what happened next), neutral yes/no questions on background or on something the witness already said ("Were you working that night?", "You said you heard a shout. What did you do then?").
-Question on direct: """${question.slice(0, 600)}"""
-Reply with only JSON: {"leading": true|false, "why": "max 12 words"}`;
+/**
+ * Rule on a leading objection on direct (EC 764, 767; D38). The ruling sees the testimony so far,
+ * so following up on what the witness already said isn't leading. Actions, statements to the court
+ * and requests aren't questions and are never ruled leading. A sustained ruling comes with an open
+ * rephrasing the player can use.
+ */
+export async function isLeading(agent: Agent, question: string, earlier: string = ""): Promise<{ leading: boolean; why: string; rephrase: string }> {
+  const prompt = `Rule on a California evidence objection: leading question on direct examination (Evidence Code 764, 767). A leading question SUGGESTS THE ANSWER the lawyer wants.
+LEADING: "Isn't it true that...", "...didn't he?", "...right?", or a yes/no question that hands the witness a contested fact they have NOT already testified to (e.g. "Did he grab your collar and pull you back?" before the witness has mentioned any grab).
+NOT LEADING:
+- open questions: what, where, when, who, how, why, describe, tell the jury, what happened next
+- neutral yes/no questions on background or foundation ("Were you working that night?", "Do you recognize this document?", "Did you see what the guard did?")
+- any question about something the witness has ALREADY SAID in the testimony below, even yes/no ("You said he grabbed her. Did she fall?")
+- anything that isn't a question: an action in *asterisks* (showing an exhibit), a remark to the court, a request to introduce evidence
+Real judges don't sustain close calls: if in doubt, it's NOT leading.
+${earlier ? `TESTIMONY SO FAR (most recent last):\n"""${earlier.slice(-1500)}"""\n` : ""}THE QUESTION: """${question.slice(0, 600)}"""
+Reply with only JSON: {"leading": true|false, "why": "max 12 words, plain English", "rephrase": "if leading: the same question asked openly, max 12 words; else empty"}`;
   try {
-    const r = await agent.json<{ leading?: boolean; why?: string }>(prompt, { tier: TIER.narration, mock: { role: "leading" } });
-    return { leading: !!r.leading, why: String(r.why ?? "") };
-  } catch { return { leading: false, why: "" }; }
+    const r = await agent.json<{ leading?: boolean; why?: string; rephrase?: string }>(prompt, { tier: TIER.narration, mock: { role: "leading" } });
+    return { leading: !!r.leading, why: String(r.why ?? ""), rephrase: String(r.rephrase ?? "") };
+  } catch { return { leading: false, why: "", rephrase: "" }; }
 }
 
 /** The People cross-examine a defense witness. The engine already decided what comes out and whether it lands. */

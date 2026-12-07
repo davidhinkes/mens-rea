@@ -132,7 +132,7 @@ export class MockAgent implements Agent {
     if (role === "people-cross") return { exchanges: [
       { q: "(Offline) You're friends with the defendant, aren't you?", a: "(Offline) I know her. That doesn't change what I saw." },
       { q: "(Offline) And you only looked up after the shout?", a: "(Offline) I looked up in time." }] } as T;
-    if (role === "leading") return { leading: /^(isn'?t|didn'?t|wasn'?t|you saw|so you)/i.test(String(_input).split('"""')[1] ?? ""), why: "Offline rule: starts like a leading question." } as T;
+    if (role === "leading") return { leading: /^(isn'?t|didn'?t|wasn'?t|you saw|so you)/i.test(String(_input).split('"""')[1] ?? ""), why: "Offline rule: starts like a leading question.", rephrase: "What did you see?" } as T;
     if (role === "generator") throw new AgentError("offline", "Case generation needs Claude.");
     return { line: "(placeholder)" } as T;
   }
