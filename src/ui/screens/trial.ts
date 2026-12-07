@@ -1,5 +1,5 @@
 // Trial (witness list, opening, both cases, closing) and the verdict.
-import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, waiveCross, exhibitCandidates, exhibitTitle, offerExhibit, motionTarget, trialRecord, exhibitsInEvidence, BAR_WORDS } from "../../engine/game";
+import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, exhibitCandidates, exhibitTitle, offerExhibit, motionTarget, trialRecord, exhibitsInEvidence, BAR_WORDS } from "../../engine/game";
 import { EXHIBIT_BAR, MAX_DEFENSE_WITNESSES, MAX_EXHIBITS, MIN_WINNING_SCORE } from "../../engine/rules";
 import { type Review, type CaseFile, type Fact } from "../../engine/types";
 import { evaluate, narrateRuling, promisesKept } from "../../harness/director";
@@ -54,10 +54,8 @@ export function trialView() {
             h("p", { style: { margin: 0 } }, `${c.prosecutor.name}: "The People call ${next.name}."`),
             h("div", { class: "item" }, portrait(next.portraitSeed, next.name),
               h("div", null, h("b", null, next.name), h("span", { class: "meta" }, next.role))),
-            h("div", { class: "row" },
-              h("button", { class: "ghost small", onclick: () => { waiveCross(p, next.id); save(); rerender(); } }, "No questions"),
-              h("span", { class: "spacer" }),
-              h("button", { onclick: () => talk(next.id, "cross") }, "To the stand")))
+            h("p", { class: "small muted", style: { margin: 0 } }, `${c.prosecutor.name} examines first. Then you cross-examine, or tell the court you have no questions.`),
+            h("button", { class: "wide", onclick: () => talk(next.id, "cross") }, "To the stand"))
         : h("div", { class: "stack", style: { marginTop: "18px" } },
             h("p", null, `${c.prosecutor.name}: "The People rest, Your Honor."`),
             h("button", { class: "wide", onclick: () => { p.trialStep = "defense"; save(); rerender(); window.scrollTo(0, 0); } }, "The defense case")));

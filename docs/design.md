@@ -218,9 +218,9 @@ weaken the case. An unmatched one wins at most a small edge.
 2. **Opening statement.** It's scored and sets the jury's starting mood. Openings are never
    objected to. Claims beyond your notes become promises the evidence must keep (D25).
 3. **The People's case.** The prosecutor calls the witnesses in the People's order (D36); you
-   don't choose who testifies. For each, the prosecutor's direct examination plays out first
-   (DA's file only). Then you cross-examine or say "No questions". When all have testified,
-   the People rest. Your cross runs as long as you like and ends with "No further questions" (D35). Questions that
+   don't choose who testifies. Each one takes the stand and the prosecutor's direct examination
+   plays out first (DA's file only); only then do you cross-examine or say "No questions". When
+   all have testified, the People rest. Your cross runs as long as you like and ends with "No further questions" (D35). Questions that
    assume facts not in evidence can draw objections. Facts that first come out on the stand
    hit the People harder than in discovery.
 4. **The defense case.** You call each listed witness and ask open questions for as long as you like (D35). A

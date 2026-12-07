@@ -83,7 +83,11 @@ async def main():
         await dice(); await pg.wait_for_timeout(500)
         await pg.screenshot(path=f"{SHOTS}/12c-crossfeedback.png")
         await pg.click(".sheet >> text=Close"); await pg.wait_for_timeout(300)
-        await pg.click("button:has-text('No questions')"); await pg.wait_for_timeout(300)  # Officer Doyle
+        # Officer Doyle (#5): the People's direct plays first, then the defense waives cross.
+        await pg.click("button:has-text('To the stand')"); await pg.wait_for_timeout(2500)
+        if not await pg.locator(".lines .line").count(): errs.append("#5: no People's direct before waiving")
+        await pg.screenshot(path=f"{SHOTS}/12d-doyle-direct.png")
+        await pg.click(".convo-head button:has-text('No questions')"); await pg.wait_for_timeout(400)
         await pg.screenshot(path=f"{SHOTS}/12e-people-rest.png", full_page=True)
         await pg.click("text=The defense case"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f"{SHOTS}/13a-defense.png", full_page=True)

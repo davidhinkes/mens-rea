@@ -1,5 +1,5 @@
 // Conversations: interviews, and both sides' examinations on the stand (D29, D30).
-import { addDoc, addLine, earlierTalks, takeUnfiled, scoreCross, scoreDirect, showToCharacter, startConversation, needsSubpoena, prosecutionCross } from "../engine/game";
+import { addDoc, addLine, earlierTalks, takeUnfiled, scoreCross, scoreDirect, showToCharacter, startConversation, needsSubpoena, prosecutionCross, waiveCross } from "../engine/game";
 import { SKILL_INFO } from "../engine/rules";
 import { SKILLS, type Review, type CaseFile, type Conversation, type Line, type Skill } from "../engine/types";
 import { characterTurn, summarizeTalk, cleanReply, evaluate, innerVoice, isLeading, peopleCross, peopleDirect, type Exchange } from "../harness/director";
@@ -68,11 +68,13 @@ export function openConversation(conv: Conversation) {
   const updateHead = () => {
     att.textContent = `${onDirect && ch.id === c.clientId ? "your client" : ch.role} · ${attitudeWord(p.attitudes[ch.id] ?? 0)}`;
     qLeft.textContent = finished() ? "Stepped down" : "";
+    if (leaveEl && onCross && !finished()) leaveEl.textContent = conv.lines.some((l) => l.speaker.kind === "player") ? "No further questions" : "No questions";
     scroll();
   };
   const sys = (text: string) => { addLine(conv, { kind: "system" }, text); lines.append(lineEl(c, conv.lines[conv.lines.length - 1])); scroll(); };
   const lock = () => { ta.disabled = true; send.disabled = true; showBtn.disabled = true; };
 
+  let leaveEl: HTMLButtonElement | null = null;
   let busy = false;
   const close = async () => {
     if (busy) return;
@@ -92,6 +94,12 @@ export function openConversation(conv: Conversation) {
       addDoc(p, "note", `Cross-examination of ${ch.name}`, `${record}\n\n— Commentary —\n${critiqueText(sc)}`);
       save(); rerender();
       body.replaceChildren(objections, commentaryPanel(sc, "cross"));
+      return;
+    }
+    if (onCross && !asked && conv.lines.some((l) => l.speaker.kind === "counsel") && !p.crossDone.includes(ch.id)) {
+      // "No questions, Your Honor": the People's direct has played, and the defense waives cross (D36, #5).
+      waiveCross(p, ch.id);
+      save(); rerender();
       return;
     }
     if (onDirect && asked && !p.testimony?.[ch.id]?.done) {
@@ -180,7 +188,8 @@ export function openConversation(conv: Conversation) {
         ? `*shows ${first} the ${item.title.toLowerCase()}, without showing the jury: ${item.text}*`
         : `*shows ${first} the ${item.title.toLowerCase()}: ${item.text}*`);
   }, inCourt) }, "Show evidence") as HTMLButtonElement;
-  const leave = h("button", { class: "ghost small", onclick: close }, finished() ? "Back to court" : onDirect ? "Nothing further" : onCross ? "No further questions" : "Leave");
+  const leave = h("button", { class: "ghost small", onclick: close }, finished() ? "Back to court" : onDirect ? "Nothing further" : onCross ? "No questions" : "Leave") as HTMLButtonElement;
+  leaveEl = leave;
 
   host.innerHTML = "";
   host.appendChild(h("div", { class: "convo", role: "dialog", "aria-label": `${inCourt ? "On the stand" : "Talking to"}: ${ch.name}` },
