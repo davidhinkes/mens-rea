@@ -111,6 +111,9 @@ replay the real prompt and check `stop_reason` (L28).
   list, examines its own witnesses (leading draws an objection, ruled with the testimony so far
   in view; a hostile witness may be led, D38), and the engine decides what
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
+- Trial record (D39): a closing argues only from `trialRecord` (People's evidence, testimony on
+  the stand, admitted exhibits). Records found through leads are exhibits: listed with the
+  witness list, offered on the custodian's affidavit, ruled on one roll (`offerExhibit`).
 - Scoring (D37): one question per kind of argument, does it clear the bar for its purpose; the
   rubric checks explain the score, never add up to it. Falling short costs half what clearing earns.
 - Bluffing (D25, D34): score arguments as made; the People object to claims outside the case

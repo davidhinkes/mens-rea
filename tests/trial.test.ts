@@ -167,3 +167,65 @@ describe("D37: falling short costs less than clearing the bar earns", () => {
     expect(Math.abs(argumentRollMod(2))).toBeLessThan(argumentRollMod(4));
   });
 });
+
+describe("D39: exhibits and the trial record", () => {
+  const setup = async () => {
+    const g = await import("../src/engine/game");
+    const vance = vanceJson as unknown as CaseFile;
+    const career = g.newCareer("T", "local_kid");
+    const pr = g.newProgress(vance, career);
+    pr.foundFacts = ["f_briggs_prior", "f_grab", "f_camera_log"];
+    return { g, vance, career, pr };
+  };
+  it("only records found in discovery can be exhibits; witnesses' knowledge can't", async () => {
+    const { g, vance, pr } = await setup();
+    expect(g.exhibitCandidates(vance, pr).map((f) => f.id).sort()).toEqual(["f_briggs_prior", "f_camera_log"]);
+    expect(g.fileWitnessList(vance, pr, [], ["f_grab"])).toMatch(/records you've found/);
+    expect(g.fileWitnessList(vance, pr, [], ["f_wet_floor"])).toMatch(/records you've found/); // not found yet
+    expect(g.fileWitnessList(vance, pr, [], ["f_briggs_prior"])).toBeNull();
+    expect(pr.exhibits).toEqual(["f_briggs_prior"]);
+  });
+  it("a found fact stays out of the record until it comes in; an admitted exhibit helps the defense (L4)", async () => {
+    const { g, vance, career, pr } = await setup();
+    g.fileWitnessList(vance, pr, [], ["f_briggs_prior"]);
+    const ids = () => g.trialRecord(vance, pr).inEvidence.map((b) => b.id);
+    expect(ids()).not.toContain("f_briggs_prior");
+    const before = pr.strengthShift;
+    const d = g.offerExhibit(vance, pr, career, "f_briggs_prior", 4, () => 0.999);
+    expect(typeof d !== "string" && d.success).toBe(true);
+    expect(ids()).toContain("f_briggs_prior");
+    expect(pr.strengthShift).toBeLessThan(before); // weaker People's case
+    expect(g.offerExhibit(vance, pr, career, "f_briggs_prior", 4)).toMatch(/already ruled/);
+    expect(g.offerExhibit(vance, pr, career, "f_camera_log", 4)).toMatch(/exhibit list/);
+  });
+  it("an excluded exhibit stays out and changes nothing", async () => {
+    const { g, vance, career, pr } = await setup();
+    g.fileWitnessList(vance, pr, [], ["f_camera_log"]);
+    const before = pr.strengthShift;
+    const d = g.offerExhibit(vance, pr, career, "f_camera_log", 3, () => 0);
+    expect(typeof d !== "string" && d.success).toBe(false);
+    expect(pr.strengthShift).toBe(before);
+    expect(g.trialRecord(vance, pr).notInEvidence.map((b) => b.id)).toContain("f_camera_log");
+  });
+  it("what a witness says on the stand is in evidence; what they said in an interview isn't", async () => {
+    const { g, vance, pr } = await setup();
+    g.recordStatement(vance, pr, "teo", "Teo says the guard grabbed Ruth's collar first.");
+    g.recordStatement(vance, pr, "teo", "On the stand, Teo says the guard grabbed Ruth's collar first.", true);
+    const { inEvidence, notInEvidence } = g.trialRecord(vance, pr);
+    expect(inEvidence.filter((b) => b.kind === "statement")).toHaveLength(1);
+    expect(notInEvidence.filter((b) => b.kind === "statement")).toHaveLength(1);
+  });
+  it("a damaging fact the People drew out on the stand is in evidence too", async () => {
+    const { g, vance, pr } = await setup();
+    g.harmInCourt(vance, pr, "ruth", "f_took");
+    expect(g.trialRecord(vance, pr).inEvidence.map((b) => b.id)).toContain("f_took");
+  });
+  it("a fact conceded on cross goes on the record once, moving strength once (L4)", async () => {
+    const { g, pr } = await setup();
+    const before = pr.strengthShift;
+    expect(g.onTheRecord(pr, "f_grab", false)).toBe(true);
+    expect(g.onTheRecord(pr, "f_grab", false)).toBe(false);
+    expect(pr.strengthShift).toBeLessThan(before);
+    expect(pr.admitted).toEqual(["f_grab"]);
+  });
+});

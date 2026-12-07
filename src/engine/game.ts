@@ -3,6 +3,7 @@ import { check, defaultRng, type Rng } from "./dice";
 import {
   ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, HARM_IN_COURT, IMPEACH_DC,
   MAX_DEFENSE_WITNESSES, MAX_OBJECTIONS, MIN_WINNING_SCORE, SCORE_MOD,
+  MAX_EXHIBITS, EXHIBIT_BAR,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
@@ -189,17 +190,69 @@ export function boardItems(cf: CaseFile, pr: CaseProgress) {
 }
 
 /** Record testimony a character just gave. Capped so a chatty witness can't flood the board. */
-export function recordStatement(cf: CaseFile, pr: CaseProgress, charId: string, text: string): { ok: boolean; reason: string; id?: string } {
+export function recordStatement(cf: CaseFile, pr: CaseProgress, charId: string, text: string, court = false): { ok: boolean; reason: string; id?: string } {
   const list = (pr.statements ??= []);
   const t = text.trim().replace(/\s+/g, " ").slice(0, 280);
   if (!cf.characters.some((c) => c.id === charId)) return { ok: false, reason: "Unknown character." };
   if (t.length < 12) return { ok: false, reason: "Too short to record." };
-  if (list.filter((s) => s.by === charId).length >= 6) return { ok: false, reason: "Enough has been noted from this witness." };
-  if (list.some((s) => s.by === charId && s.text.toLowerCase() === t.toLowerCase())) return { ok: false, reason: "Already noted." };
+  // Interviews and the stand have separate caps: what a witness said in court is in evidence (D39).
+  if (list.filter((s) => s.by === charId && !!s.court === court).length >= 6) return { ok: false, reason: "Enough has been noted from this witness." };
+  if (list.some((s) => s.by === charId && !!s.court === court && s.text.toLowerCase() === t.toLowerCase())) return { ok: false, reason: "Already noted." };
   const id = `st_${charId}_${list.length + 1}`;
-  list.push({ id, by: charId, text: t, at: now() });
+  list.push({ id, by: charId, text: t, at: now(), ...(court ? { court: true } : {}) });
   return { ok: true, reason: "Noted on the lawyer's board.", id };
 }
+
+/**
+ * The trial record (D39): what the jury actually heard. The People's evidence that wasn't
+ * suppressed, defense facts that came out on the stand or in an admitted exhibit, and what
+ * witnesses said in court. A closing argument may only argue from this (CALCRIM 222); the rest of
+ * the lawyer's file was never put before the jury.
+ */
+export function trialRecord(cf: CaseFile, pr: CaseProgress) {
+  // Helpful facts that came in, and damaging ones the People drew out on the stand (the jury heard those too).
+  const admitted = new Set([...(pr.admitted ?? []), ...Object.values(pr.testimony ?? {}).flatMap((t) => t.harmful)]);
+  const court = new Set((pr.statements ?? []).filter((s) => s.court).map((s) => s.id));
+  const all = boardItems(cf, pr).filter((b) => !b.suppressed);
+  const inEvidence = (b: (typeof all)[number]) => b.kind === "evidence" || (b.kind === "fact" && admitted.has(b.id)) || (b.kind === "statement" && court.has(b.id));
+  return { inEvidence: all.filter(inEvidence), notInEvidence: all.filter((b) => !inEvidence(b)) };
+}
+
+/** A helpful fact said on the stand, on direct or on cross: the jury heard it (D39). Once per fact. */
+export function onTheRecord(pr: CaseProgress, factId: string, wasNew: boolean) {
+  const list = (pr.admitted ??= []);
+  if (list.includes(factId)) return false;
+  list.push(factId);
+  if (!wasNew) pr.strengthShift -= ADMIT_STRENGTH; // findFact already moved strength for a new one
+  return true;
+}
+
+// ---------- exhibits (D39) ----------
+
+/**
+ * Findings that came from records rather than from a person's memory (a lead: an employment file,
+ * a maintenance log, a scene inspection). These reach the jury as exhibits, on the custodian's
+ * sworn affidavit (EC 1561, 1562), without a live witness.
+ */
+export function exhibitCandidates(cf: CaseFile, pr: CaseProgress): Fact[] {
+  return pr.foundFacts.map((id) => cf.facts.find((f) => f.id === id)!)
+    .filter((f) => f && f.helpsDefense && f.knownBy.some((k) => k.startsWith("lead:")));
+}
+
+/** One offer of an exhibit, ruled on one roll of the player's: the same math as a motion (D27). */
+export function offerExhibit(cf: CaseFile, pr: CaseProgress, career: Career, factId: string, score: number, rng: Rng = defaultRng): DiceResult | string {
+  const f = cf.facts.find((x) => x.id === factId);
+  if (!f || !(pr.exhibits ?? []).includes(factId)) return "That isn't on your exhibit list.";
+  if ((pr.exhibitRulings ?? {})[factId] !== undefined) return "The court has already ruled on that exhibit.";
+  const dice = check(`Offer: ${exhibitTitle(f)}`, motionTarget(pr, career, EXHIBIT_BAR, score), [{ label: "Precedent", value: career.skills.precedent }], rng, score >= MIN_WINNING_SCORE);
+  pr.log.push(dice);
+  (pr.exhibitRulings ??= {})[factId] = dice.success;
+  if (dice.success) onTheRecord(pr, factId, false);
+  return dice;
+}
+
+/** A short caption for an exhibit, from the fact's topic ("Records on the guard's past"). */
+export const exhibitTitle = (f: Fact) => `Records on ${f.topic || "the defense's finding"}`;
 
 // ---------- conversations ----------
 
@@ -541,12 +594,17 @@ export function eligibleDefenseWitnesses(cf: CaseFile, pr: CaseProgress) {
 export const needsSubpoena = (cf: CaseFile, pr: CaseProgress, id: string) => id !== cf.clientId && (pr.attitudes[id] ?? 0) < 0;
 
 /** File the defense witness list (PC 1054.3: the People get it too). Returns an error or null. */
-export function fileWitnessList(cf: CaseFile, pr: CaseProgress, ids: string[]): string | null {
+export function fileWitnessList(cf: CaseFile, pr: CaseProgress, ids: string[], exhibits: string[] = []): string | null {
   const ok = new Set(eligibleDefenseWitnesses(cf, pr).map((c) => c.id));
   const list = [...new Set(ids)];
   if (list.length > MAX_DEFENSE_WITNESSES) return `You can list at most ${MAX_DEFENSE_WITNESSES} witnesses.`;
   if (list.some((id) => !ok.has(id))) return "You can only call people you've interviewed.";
+  const okEx = new Set(exhibitCandidates(cf, pr).map((f) => f.id));
+  const ex = [...new Set(exhibits)];
+  if (ex.length > MAX_EXHIBITS) return `You can list at most ${MAX_EXHIBITS} exhibits.`;
+  if (ex.some((id) => !okEx.has(id))) return "You can only list records you've found.";
   pr.defenseWitnesses = list;
+  pr.exhibits = ex;
   pr.testimony ??= {};
   return null;
 }

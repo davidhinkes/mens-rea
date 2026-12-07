@@ -187,7 +187,9 @@ export interface CaseProgress {
   trialStep?: "list" | "opening" | "cross" | "defense" | "closing" | "done";
   defenseWitnesses?: string[];                // filed witness list (disclosed to the People)
   testimony?: Record<string, Testimony>;      // defense witnesses who took the stand
-  admitted?: string[];                        // defense facts put before the jury in testimony
+  admitted?: string[];                        // defense facts the jury heard: testimony on the stand or admitted exhibits
+  exhibits?: string[];                        // fact ids on the filed exhibit list (PC 1054.3(a)(2), D39)
+  exhibitRulings?: Record<string, boolean>;   // fact id -> admitted?
   crossDone: string[];
   contacts?: string[];                        // hidden characters the player has found
   statements?: Statement[];                   // testimony recorded during interviews
@@ -242,7 +244,7 @@ export interface Testimony {
 }
 
 /** Something a character said on the record. It is testimony, not ground truth. */
-export interface Statement { id: string; by: string; text: string; at: number; }
+export interface Statement { id: string; by: string; text: string; at: number; court?: boolean; } // court: said on the stand, so in evidence
 
 export interface Investigation {
   ask: string;                  // what the player asked to do

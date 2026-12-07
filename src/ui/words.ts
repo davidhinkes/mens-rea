@@ -10,14 +10,14 @@ export function objectionLines(kind: ArgumentKind, x: ClaimCheck, P: string, J: 
     `${P}: "Objection, Your Honor. ${x.contradicts ? "Counsel is misstating the evidence" : "Counsel is arguing facts not in evidence"}: ${claim}."`,
     x.caught
       ? `${J}: "Sustained. ${why} Counsel may argue what the evidence shows, not add to it. The jury will disregard that remark."`
-      : `${J}: "Overruled. The jury heard the evidence and will decide for itself what it showed." It got past, but it still isn't in your notes: ${why}`,
+      : `${J}: "Overruled. The jury heard the evidence and will decide for itself what it showed." It got past, but it isn't in evidence: ${why}`,
   ];
   if (kind === "cross") return [
     `${P}: "Objection. The question assumes a fact not in evidence: ${claim}."`,
     x.caught ? `${J}: "Sustained. ${why} Rephrase, counsel, or move on."` : `${J}: "Overruled. The witness may answer." It got past, but it isn't in your notes: ${why}`,
   ];
-  if (kind === "motion") return [
-    `${P}: "The motion leans on something that isn't in the record: ${claim}."`,
+  if (kind === "motion" || kind === "exhibit") return [
+    `${P}: "The ${kind === "exhibit" ? "offer" : "motion"} leans on something that isn't in the record: ${claim}."`,
     x.caught ? `${J}: "The court won't rely on it. ${why}"` : `${J}: "Noted. The court will give it whatever weight it deserves." It isn't in your notes: ${why}`,
   ];
   return [

@@ -5,6 +5,7 @@ import {
   addLine, adjustAttitude, admitFact, boardItems, earlierTalks, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
   prosecutionFileText, recordStatement, tryReveal,
   type CrossPlan, type InvestigationDecision, type MotionClass,
+  onTheRecord, trialRecord,
 } from "../engine/game";
 import { attitudeWord, BACKSTORIES, LEGAL_CODE, resolveRuleId, SKILL_INFO } from "../engine/rules";
 import type { Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Line, MotionDef, Score, Skill } from "../engine/types";
@@ -71,7 +72,7 @@ export async function characterTurn(
         ? "SCENE: First meeting with your lawyer in a cramped office above a bait shop on 22nd Street, fog against the window."
         : `SCENE: The defense lawyer has come to talk to you before trial. You can end the conversation if pushed too hard.`,
     avail.length
-      ? onDirect
+      ? inCourt
         ? `THINGS YOU CAN SAY if the question calls for it (in your own words). On the stand, call reveal_fact with the id BEFORE you tell the jury one of these, so it goes on the record:\n${avail.map((f) => `- id ${f.id}: ${f.text}`).join("\n")}`
         : `THINGS YOU CAN SAY if relevant (in your own words, only when it fits):\n${avail.map((f) => `- ${f.text}`).join("\n")}`
       : "",
@@ -110,6 +111,8 @@ export async function characterTurn(
             if (r.isNew) noteCourtReveal(pr, ch.id, r.fact.id);
             else if (admitFact(cf, pr, ch.id, r.fact.id)) onEvent({ kind: "admitted", fact: r.fact });
           } else if (onDirect && harmInCourt(cf, pr, ch.id, r.fact.id)) onEvent({ kind: "harm", fact: r.fact });
+          // On cross, what a People's witness concedes is in evidence too (D39).
+          else if (inCourt && r.fact.helpsDefense && onTheRecord(pr, r.fact.id, !!r.isNew) && !r.isNew) onEvent({ kind: "admitted", fact: r.fact });
           onEvent({ kind: "fact", fact: r.fact, isNew: !!r.isNew, dice: r.dice });
           return { allowed: true, fact: r.fact.text, instruction: r.reason };
         }
@@ -127,7 +130,7 @@ export async function characterTurn(
       name: "record_statement",
       description: "Put something specific you just said on the lawyer's record, as a one-sentence third-person summary (e.g. 'Teo says the floor by the exit was still wet when Briggs grabbed her'). Returns whether it was noted.",
       inputSchema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
-      execute: (i) => { const r = recordStatement(cf, pr, ch.id, String(i.summary ?? "")); if (r.ok) onEvent({ kind: "statement", text: String(i.summary) }); return r.reason; },
+      execute: (i) => { const r = recordStatement(cf, pr, ch.id, String(i.summary ?? ""), inCourt); if (r.ok) onEvent({ kind: "statement", text: String(i.summary) }); return r.reason; },
     },
     {
       name: "offer_choices",
@@ -175,7 +178,7 @@ export function cleanReply(t: string) {
 // ---------- evaluator ----------
 
 
-export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice";
+export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice" | "exhibit";
 
 /** What "clearing the bar" means for each kind of argument (D37): the one thing the score answers. */
 const BAR_FOR: Record<ArgumentKind, string> = {
@@ -186,13 +189,15 @@ const BAR_FOR: Record<ArgumentKind, string> = {
   direct: "Did open questions let the witness tell the jury something that helps the defense, in a way the jury can follow and believe?",
   closing: "Does it tie the evidence the jury heard to reasonable doubt (or to the lesser charge) in a way a jury could follow and accept? The burden is on the People (CALCRIM 220): the defense doesn't have to disprove or explain away all their evidence. One solid, evidence-backed reason to doubt an element clears the bar, if it acknowledges the People's strongest evidence rather than pretending it isn't there. Naming that evidence and giving one fair reason to discount it is enough; a full rebuttal is not required.",
   advice: "Would the client understand the advice and why it's in their interest?",
+  exhibit: "Would a fair judge admit this record? What matters: it helps prove a disputed point (say what), and there's a lawful way in. A business record comes in on its custodian's sworn affidavit (EC 1271, 1561, 1562); evidence that the alleged victim was violent can be offered to show he was the aggressor here (EC 1103); the court may still keep it out if it's more prejudicial or distracting than useful (EC 352). Plain words are fine: \"it's his employer's own file, and it shows he roughs people up, which is what happened here\" clears the bar.",
 };
 
 export async function evaluate(
   agent: Agent, cf: CaseFile, pr: CaseProgress, kind: ArgumentKind, what: string, argument: string,
 ): Promise<Score> {
   const board = boardItems(cf, pr).filter((b) => !b.suppressed);
-  const audience = kind === "motion" ? `Judge ${cf.judge.name.replace(/^Judge /, "")} (${cf.judge.temperament})`
+  const record = trialRecord(cf, pr);
+  const audience = kind === "motion" || kind === "exhibit" ? `Judge ${cf.judge.name.replace(/^Judge /, "")} (${cf.judge.temperament})`
     : kind === "counter" ? `${cf.prosecutor.name} (${cf.prosecutor.style})`
     : kind === "advice" ? "the client" : "a jury of twelve Los Angeles County residents";
   const prompt = `You are the impartial scorer in the legal game Mens Rea. Score the defense lawyer's argument from 1 to 5.
@@ -203,8 +208,13 @@ CASE: ${cf.title}. Charge: ${pr.chargeReduced && cf.lesserCharge ? cf.lesserChar
 WHAT THIS ARGUMENT IS FOR: ${what}
 AUDIENCE: ${audience}
 
-THE DEFENSE'S CASE NOTES (what the lawyer can back up: the prosecution's evidence, the lawyer's findings, and "Statement of" items, which are witness testimony that counts as evidence but can be challenged):
-${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}
+${kind === "closing" ? `THE TRIAL RECORD (CALCRIM 222: a closing may only argue from what the jury heard):
+IN EVIDENCE (the jury heard it):
+${record.inEvidence.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n") || "- (nothing beyond the charge)"}
+IN THE LAWYER'S FILE BUT NEVER PUT BEFORE THE JURY (no witness testified to it and no exhibit was admitted):
+${record.notInEvidence.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n") || "- (none)"}
+For claims_outside_record in a closing: any specific fact the argument relies on that is only in the lawyer's file counts, even though the lawyer knows it is true. Its "why" says the jury never heard it, e.g. "Teo never testified, so the jury never heard about the grab." or "The employment records were never offered as an exhibit."` : `THE DEFENSE'S CASE NOTES (what the lawyer can back up: the prosecution's evidence, the lawyer's findings, and "Statement of" items, which are witness testimony that counts as evidence but can be challenged):
+${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}`}
 
 THE PLAYER IS USUALLY NOT A LAWYER. Score the substance, not legal vocabulary.
 
@@ -516,11 +526,11 @@ Reply with only JSON: {"matchedId": string|null, "title": string, "rule": string
 /** Which promises from the opening statement are backed by the case notes now? */
 export async function promisesKept(agent: Agent, cf: CaseFile, pr: CaseProgress, promises: string[]): Promise<boolean[]> {
   if (!promises.length) return [];
-  const notes = boardItems(cf, pr).filter((b) => !b.suppressed).map((b) => `- ${b.title}: ${b.text}`).join("\n");
+  const notes = trialRecord(cf, pr).inEvidence.map((b) => `- ${b.title}: ${b.text}`).join("\n"); // what the jury heard (D39)
   const prompt = `In a California criminal trial, the defense made these claims in its opening statement:
 ${promises.map((p, i) => `${i + 1}. ${p}`).join("\n")}
 
-Evidence and testimony the defense can now point to:
+Evidence and testimony the jury actually heard at trial:
 ${notes}
 
 For each claim, is it backed by that evidence (directly or by reasonable inference)? Reply with only JSON: {"kept": [true|false, ...]} in the same order.`;

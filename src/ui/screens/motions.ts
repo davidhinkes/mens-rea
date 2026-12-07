@@ -6,7 +6,7 @@ import { h, showDice } from "../kit";
 import { rerender, agent, career, pr, cf } from "../state";
 import { save } from "../flow";
 import { next } from "./case";
-import { composer, SCORE_WORDS, checkBluffs, critiqueText, commentaryPanel } from "../argue";
+import { assessBlock, composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
 
 export function motionsView() {
   const c = cf(), p = pr!;
@@ -35,14 +35,7 @@ export function motionsView() {
           const bonus = motionMods(career!, m).reduce((n, x) => n + x.value, 0);
           const need = Math.max(2, Math.min(20, dc - bonus));
           const canWin = sc2.score >= MIN_WINNING_SCORE;
-          hearing.prepend(h("div", { class: "frame stack assess" },
-            h("div", null, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, m.name)),
-            h("div", { class: "bars" },
-              h("div", null, h("div", { class: "lbl" }, "Legal bar"), h("div", { class: "val" }, `${BAR_WORDS[bar]} (${bar}/5)`)),
-              h("div", { class: "vs" }, "vs"),
-              h("div", null, h("div", { class: "lbl" }, "Your argument"), h("div", { class: "val" }, `${SCORE_WORDS[sc2.score]} (${sc2.score}/5)`))),
-            mc.barReason ? h("p", { class: "small muted", style: { margin: 0 } }, mc.barReason) : null,
-            h("div", { class: "need" }, canWin ? `You need ${need} or better on the d20` : "Too weak to win: the court won't grant it")));
+          hearing.prepend(assessBlock(m.name, BAR_WORDS[bar], bar, sc2.score, need, canWin, mc.barReason));
           sc2.effectNote = canWin
             ? `Your argument (${sc2.score}/5) against a ${BAR_WORDS[bar].toLowerCase()} legal bar (${bar}/5): you needed ${need} or better on the d20.`
             : "Too weak to win, whatever the die says.";

@@ -56,6 +56,21 @@ export function objectionBlock(kind: ArgumentKind, list: ClaimCheck[]): HTMLElem
     law ? h("p", { class: "small muted", style: { margin: 0 } }, `The rule: ${law}`) : null);
 }
 
+/**
+ * The hearing's numbers, shown before the judge's one roll (D27, D31): the law's demand against the
+ * argument's score, and what the player needs on the d20.
+ */
+export function assessBlock(docketed: string, barText: string, bar: number, score: number, need: number, canWin: boolean, barReason?: string) {
+  return h("div", { class: "frame stack assess" },
+    h("div", null, h("div", { class: "phase-name" }, "Docketed as"), h("h3", null, docketed)),
+    h("div", { class: "bars" },
+      h("div", null, h("div", { class: "lbl" }, "Legal bar"), h("div", { class: "val" }, `${barText} (${bar}/5)`)),
+      h("div", { class: "vs" }, "vs"),
+      h("div", null, h("div", { class: "lbl" }, "Your argument"), h("div", { class: "val" }, `${SCORE_WORDS[score]} (${score}/5)`))),
+    barReason ? h("p", { class: "small muted", style: { margin: 0 } }, barReason) : null,
+    h("div", { class: "need" }, canWin ? `You need ${need} or better on the d20` : "Too weak to win: the court won't grant it"));
+}
+
 /** Put into words what the engine says an argument did. Formatting only: no game math here (L4). */
 export function effectText(sc: Review, kind: ArgumentKind) {
   if (sc.effectNote) return sc.effectNote;

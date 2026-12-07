@@ -16,6 +16,7 @@ const cf = vanceJson as unknown as CaseFile;
 const career = newCareer("Sam Ortiz", "local_kid");
 const pr = newProgress(cf, career);
 pr.foundFacts = cf.facts.filter((f) => f.helpsDefense).map((f) => f.id); // a player who did their discovery
+pr.admitted = [...pr.foundFacts]; // ...and got it all in at trial, so closings can argue from it (D39)
 
 // Ground truth: plain-English versions of arguments real courts accepted or rejected, applied to the
 // Vance facts, with the score a fair reader would give a non-lawyer making them (D37).
@@ -28,6 +29,11 @@ const S: { kind: ArgumentKind; want: string; what: string; text: string; source?
     what: "A defense pretrial motion", text: "The store lost the camera footage, so the case has to be dismissed. Without it we can't prove anything." },
   { kind: "motion", want: "4", source: "Trombetta: lost evidence whose value was apparent → a remedy, short of dismissal",
     what: "A defense pretrial motion", text: "The aisle 4 camera was working that night, and Priya admits Briggs asked her to lose the footage. It would have shown who grabbed whom first. Since it's gone because of the People's own witness, the jury should be told it was destroyed and can assume it would have helped Ruth." },
+  { kind: "exhibit", want: "4", source: "EC 1103(a): the alleged victim's violent character, offered to show he was the aggressor",
+    what: "The defense offers into evidence: Records on the guard's past. What the records show: Briggs was fired from Harborside Security two years ago for roughing up a 16-year-old shoplifter.",
+    text: "These are his old employer's own records. He was fired for roughing up a teenage shoplifter. That's exactly what we say happened here: he got rough with Ruth first." },
+  { kind: "exhibit", want: "1-2", what: "The defense offers into evidence: Records on the guard's past. What the records show: Briggs was fired from Harborside Security two years ago for roughing up a 16-year-old shoplifter.",
+    text: "This is relevant and the jury should see it." },
   { kind: "cross", want: "1-2", source: "Younger's commandments: open, aimless questions", what: "Cross-examination of prosecution witness Dale Briggs. Score how well the questions exposed weaknesses, contradictions or bias.", text: "Q: How long have you worked there?\nA: Six years.\nQ: Do you like your job?\nA: It's fine.\nQ: Was it busy that night?\nA: Not really." },
   { kind: "cross", want: "4", source: "Younger's commandments: short leading questions, one fact each", what: "Cross-examination of prosecution witness Dale Briggs. Score how well the questions exposed weaknesses, contradictions or bias.", text: "Q: You grabbed Mrs. Vance by the collar before she ever touched you, didn't you?\nA: I had to stop her.\nQ: So you grabbed her first.\nA: I put a hand on her, yes.\nQ: And the floor by the door had just been mopped?\nA: It was wet, I guess.\nQ: You slipped on a wet floor.\nA: She pushed me." },
   { kind: "opening", want: "4", what: "Defense opening statement to the jury: a preview of what the evidence will show", text: "Ruth Vance is 61. She took two boxes of antibiotics she couldn't afford. That's a theft, and she's sorry. But robbery needs force or fear, and the evidence will show the only force at that door came from the guard who grabbed her collar. A wet floor did the rest." },
