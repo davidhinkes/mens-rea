@@ -20,6 +20,19 @@ export interface CallOpts {
   onText?: (text: string) => void;
   signal?: AbortSignal;
   effort?: "low" | "medium" | "high";
+  /**
+   * Tools the model must call before it replies (L32). Words written in the same step as one of
+   * these calls are pre-check chatter ("let me check...", a refusal it then reverses): they are
+   * held back and dropped, and only used if the model writes nothing after. Until such a tool has
+   * been called, a step's words are shown when the step ends, so nothing shown is ever withdrawn (L2).
+   */
+  preambleTools?: string[];
+  /**
+   * Tools the model calls after it has replied (record_statement, offer_choices). When a step has
+   * words and only calls these, they run and the turn ends: asking the model to continue only
+   * made it repeat its reply (L32).
+   */
+  finalTools?: string[];
   /** Hints for MockAgent only. */
   mock?: { role: string; factIds?: string[] };
 }

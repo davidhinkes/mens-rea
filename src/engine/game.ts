@@ -150,17 +150,23 @@ export function tryReveal(
   if (u.shown?.some((id) => shown.includes(id))) return open();
   if (u.check) {
     const key = `${charId}:${factId}:${pr.conversations.length}`;
-    if (pr.checkedFacts[key]) return { ok: false, reason: "Not now. The lawyer has not earned this yet. Stay guarded or deflect." };
+    if (pr.checkedFacts[key]) return { ok: false, reason: `You've already shut down on this today. ${CLAM_UP}` };
     pr.checkedFacts[key] = true;
     const mods = [{ label: skillLabel(u.check.skill), value: career.skills[u.check.skill] }];
     if (u.check.skill === "empathy" || u.check.skill === "rhetoric") mods.push({ label: "Attitude", value: att });
     const dice = check(`${skillLabel(u.check.skill)}: draw it out`, u.check.dc, mods, rng);
     pr.log.push(dice);
     if (dice.success) { const r = open(); return { ...r, dice }; }
-    return { ok: false, reason: "The lawyer failed to draw this out. Do not reveal it; deflect, change the subject or shut down.", dice };
+    return { ok: false, reason: `That didn't get through to you. ${CLAM_UP}`, dice };
   }
-  return { ok: false, reason: "Not yet. You don't trust the lawyer enough, or they haven't shown you what would make you talk. Stay guarded." };
+  return { ok: false, reason: `You don't want to talk about this with this lawyer, not now. ${CLAM_UP}` };
 }
+
+/**
+ * How a witness holds back (L32): like a real person, never by coaching the lawyer. Players read
+ * "ask me the proper way" as a legal procedure they were missing.
+ */
+export const CLAM_UP = "Do not reveal it. Clam up the way a real person would: change the subject, give a short non-answer, say you don't remember, get defensive or go quiet. Never say how the lawyer could get you to talk, or that there's a right way to ask.";
 
 export function adjustAttitude(pr: CaseProgress, charId: string, delta: number): number {
   const d = clamp(Math.round(delta), -1, 1);

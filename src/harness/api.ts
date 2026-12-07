@@ -123,13 +123,17 @@ export class ApiAgent implements Agent {
       if (typeof last.content === "string") last.content += "\n\nReply with only the JSON value: no prose and no code fences.";
     }
     const tools = o.tools?.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema ?? { type: "object", properties: {} } }));
-    let all = "";
+    let all = "", dropped = "";
     const join = (a: string, b: string) => (a && b ? `${a}\n\n${b}` : a || b);
+    let decided = !o.preambleTools?.length; // stream live once the model has made its pre-reply calls (L32)
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const prev = all;
-      const { blocks, stop } = await this.call({ tier: o.tier, messages, tools, effort: o.tier === "quick" ? undefined : o.effort }, (t) => o.onText?.(join(prev, t)), o.signal);
-      all = join(all, blocks.filter((b): b is TextBlock => b.type === "text").map((b) => b.text).join("").trim());
+      const prev = all, live = decided;
+      const { blocks, stop } = await this.call({ tier: o.tier, messages, tools, effort: o.tier === "quick" ? undefined : o.effort }, live ? (t) => o.onText?.(join(prev, t)) : () => {}, o.signal);
+      const said = blocks.filter((b): b is TextBlock => b.type === "text").map((b) => b.text).join("").trim();
       const uses = blocks.filter((b): b is ToolUse => b.type === "tool_use");
+      const preamble = !live && stop === "tool_use" && uses.some((u) => o.preambleTools!.includes(u.name));
+      if (preamble) { dropped = join(dropped, said); decided = true; }
+      else { all = join(all, said); if (!live && said) o.onText?.(all); }
       if (stop !== "tool_use" || !uses.length || !o.tools) break;
       messages.push({ role: "assistant", content: assistantContent(blocks) });
       const results: ToolResult[] = [];
@@ -144,7 +148,9 @@ export class ApiAgent implements Agent {
         }
       }
       messages.push({ role: "user", content: results });
+      if (said && !preamble && uses.every((u) => o.finalTools?.includes(u.name))) break; // replied; nothing left to say
     }
+    if (!all.trim()) all = dropped; // the model put its whole reply before the check
     if (!all.trim()) throw new AgentError("empty_completion", "Claude produced no text.");
     o.onText?.(all);
     return all;

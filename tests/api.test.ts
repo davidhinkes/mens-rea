@@ -77,3 +77,41 @@ describe("L7: thinking blocks", () => {
     expect(r.blocks).toEqual([{ type: "text", text: "Hello." }]);
   });
 });
+
+describe("L32: words written before a reveal check never reach the player", () => {
+  const round = (text: string, tool?: string) => {
+    const ev: object[] = [];
+    if (text) ev.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }, { type: "content_block_stop", index: 0 });
+    if (tool) ev.push({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "t" + tool, name: tool, input: {} } },
+      { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{}" } }, { type: "content_block_stop", index: 1 });
+    ev.push({ type: "message_delta", delta: { stop_reason: tool ? "tool_use" : "end_turn" } });
+    return new Response(sse(ev), { status: 200 });
+  };
+  const run = async (rounds: Response[]) => {
+    const { ApiAgent } = await import("../src/harness/api");
+    const real = globalThis.fetch; let i = 0;
+    globalThis.fetch = (async () => rounds[i++]) as typeof fetch;
+    const seen: string[] = [];
+    const tools = ["reveal_fact", "record_statement"].map((name) => ({ name, description: "", execute: () => "ok" }));
+    try {
+      const text = await new ApiAgent().text("hi", { tier: "quick", tools, onText: (t) => seen.push(t), preambleTools: ["reveal_fact"], finalTools: ["record_statement"] });
+      return { text, seen, calls: i };
+    } finally { globalThis.fetch = real; }
+  };
+  it("drops pre-check chatter, shows only the reply, and never withdraws shown text (L2)", async () => {
+    const { text, seen } = await run([round("Let me check whether I open up.", "reveal_fact"), round("*sighs* It was Eli.")]);
+    expect(text).toBe("*sighs* It was Eli.");
+    expect(seen.some((t) => t.includes("check"))).toBe(false);
+    for (let k = 1; k < seen.length; k++) expect(seen[k].startsWith(seen[k - 1])).toBe(true);
+  });
+  it("keeps a reply written before an after-reply tool, and ends the turn there (no repeat)", async () => {
+    const { text, calls } = await run([round("I saw him grab her.", "record_statement"), round("I saw him grab her.")]);
+    expect(text).toBe("I saw him grab her.");
+    expect(calls).toBe(1);
+  });
+  it("falls back to the pre-check words if nothing comes after", async () => {
+    const { text } = await run([round("I don't want to talk about that.", "reveal_fact"), round("")]);
+    expect(text).toBe("I don't want to talk about that.");
+  });
+});

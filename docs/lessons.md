@@ -42,6 +42,7 @@ the rule a reviewer would need to catch it next time.
 | L29 | Too many objections, and no reason given | tests |
 | L30 | Speak button did nothing on David's phone | browser simulations + rule |
 | L31 | Scoring felt harsh | calibration script + test |
+| L32 | Witnesses said "ask me the proper way" and narrated the game | test + prompt rule |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -438,3 +439,26 @@ which browser they're in.
   `tests/trial.test.ts` "D37".
 - `scripts/calibrate_scoring.ts` replays plain-English versions of real rulings and checks the
   scores. Rule: run it after any change to the scorer prompt; expect at most one miss in a run.
+
+## L32. Witnesses said "ask me the proper way" and narrated the game (Dec 2026)
+
+**What happened.** When a witness held something back, they said things like "ask me the
+proper way". David took it for a legal procedure he was missing (a subpoena?). Witnesses also
+sometimes said "this is the guarded topic, so I'll check whether I open up", refused and then
+told everything in the same reply, or said a paragraph twice.
+
+**Causes.**
+- The refusal text the engine sent back ("they haven't shown you what would make you talk",
+  "the lawyer has not earned this yet") described the mechanic, and the model repeated it.
+- The model wrote words before calling `reveal_fact`, and those streamed to the player.
+- After `record_statement`, the loop asked the model to continue, and it repeated its reply.
+
+**Guard.**
+- Refusals say how a real person holds back (`CLAM_UP`): change the subject, a non-answer,
+  "I don't remember", defensive, quiet. The character card forbids talking about how to get
+  them to talk, or about checking, tools or the game.
+- `preambleTools`: words written in the same step as a `reveal_fact` call are dropped, and a
+  step's words are only shown once nothing can withdraw them (L2).
+- `finalTools`: a step that has replied and only records a statement or offers choices ends the
+  turn. Tests: `tests/api.test.ts` "L32". Rule: any tool the model must call before replying
+  goes in `preambleTools`; any it calls after goes in `finalTools`.
