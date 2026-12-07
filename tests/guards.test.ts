@@ -209,9 +209,10 @@ describe("L35: the validator reports malformed cases instead of throwing (#4)", 
   });
   it("the generator gets the errors and repairs on its second try", async () => {
     const { generateCase } = await import("../src/harness/director");
+    const { newCareer } = await import("../src/engine/game");
     const prompts: string[] = [];
     const agent = { json: async (p: string) => { prompts.push(p); return prompts.length === 1 ? { ...base(), leads: [null] } : base(); } } as never;
-    const cf = await generateCase(agent, 2);
+    const cf = await generateCase(agent, newCareer("T", "local_kid"), base());
     expect(cf.title).toBe(vance.title);
     expect(prompts[1]).toContain("leads[0] must be an object.");
   });
