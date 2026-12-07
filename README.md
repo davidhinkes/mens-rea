@@ -1,9 +1,11 @@
 # Mens Rea
 
 A legal-procedural CRPG in the spirit of Disco Elysium. You're a struggling criminal defense
-lawyer in Port Varrow, a rain-soaked harbor city with its own legal code. AI agents play your
-clients, the witnesses, the prosecutor and the judge, and the skill voices in your head. Take a
-case from intake through discovery, pretrial motions, plea bargaining, trial and verdict.
+lawyer in San Pedro and the Port of Los Angeles, working under real California law, simplified
+for play: the Penal Code, the Evidence Code, CALCRIM jury instructions and landmark cases like
+Miranda. AI agents play your clients, the witnesses, the prosecutor and the judge, and the skill
+voices in your head. Take a case from intake through discovery, pretrial motions, plea
+bargaining, trial and verdict.
 
 - Phone-first web game, TypeScript + Vite, no framework.
 - Two ways to run it:
