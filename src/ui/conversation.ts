@@ -173,8 +173,13 @@ export function openConversation(conv: Conversation) {
 
   const showBtn = h("button", { class: "ghost small", onclick: () => pickEvidence((item) => {
     showToCharacter(p, ch.id, item.id);
-    say(`*shows ${ch.name.split(" ")[0]} the ${item.title.toLowerCase()}: ${item.text}*`);
-  }) }, "Show evidence") as HTMLButtonElement;
+    const first = ch.name.split(" ")[0];
+    say(item.label
+      ? `*hands ${first} ${item.label}, ${item.title.toLowerCase()}, and puts it up for the jury: ${item.text}*`
+      : inCourt
+        ? `*shows ${first} the ${item.title.toLowerCase()}, without showing the jury: ${item.text}*`
+        : `*shows ${first} the ${item.title.toLowerCase()}: ${item.text}*`);
+  }, inCourt) }, "Show evidence") as HTMLButtonElement;
   const leave = h("button", { class: "ghost small", onclick: close }, finished() ? "Back to court" : onDirect ? "Nothing further" : onCross ? "No further questions" : "Leave");
 
   host.innerHTML = "";

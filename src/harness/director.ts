@@ -5,7 +5,7 @@ import {
   addLine, adjustAttitude, admitFact, boardItems, earlierTalks, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
   prosecutionFileText, recordStatement, tryReveal,
   type CrossPlan, type InvestigationDecision, type MotionClass,
-  onTheRecord, trialRecord,
+  onTheRecord, trialRecord, exhibitsInEvidence,
 } from "../engine/game";
 import { attitudeWord, BACKSTORIES, LEGAL_CODE, resolveRuleId, SKILL_INFO } from "../engine/rules";
 import type { Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Line, MotionDef, Score, Skill } from "../engine/types";
@@ -55,6 +55,7 @@ export async function characterTurn(
   const avail = known.filter((f) => pr.foundFacts.includes(f.id) || !f.unlock || (f.unlock.attitude !== undefined && (pr.attitudes[ch.id] ?? 0) >= f.unlock.attitude && !f.unlock.check && !f.unlock.shown));
   const guarded = known.filter((f) => !avail.includes(f));
   const shown = (pr.shown[ch.id] ?? []).map((id) => boardItems(cf, pr).find((b) => b.id === id)).filter(Boolean);
+  const courtExhibits = exhibitsInEvidence(cf, pr).filter((x) => (pr.shown[ch.id] ?? []).includes(x.id));
   const backstory = BACKSTORIES[career.backstory];
   const memory = earlierTalks(pr, ch.id, conv.id).map((c) => c.summary).filter((x): x is string => !!x);
 
@@ -80,6 +81,7 @@ export async function characterTurn(
       ? `THINGS YOU KNOW BUT GUARD (you don't volunteer these). If the lawyer presses on one of these topics with a real question, call reveal_fact with its id to see whether you open up; follow what the tool says:\n${guarded.map((f) => `- id ${f.id}: about ${f.topic}`).join("\n")}`
       : "",
     shown.length ? `The lawyer has shown you: ${shown.map((s) => `${s!.title} (${s!.text})`).join("; ")}.` : "",
+    inCourt && courtExhibits.length ? `EXHIBITS IN EVIDENCE that the lawyer has put in front of you and the jury: ${courtExhibits.map((x) => `${x.label}, ${x.title} (${x.text})`).join("; ")}. The jury can see them: you can't pretend they say something else or don't exist. Explain, minimize or concede, in character.` : "",
     memory.length ? `YOUR EARLIER TALKS WITH THIS LAWYER (what you remember; stay consistent with it):\n${memory.map((m, i) => `- Talk ${i + 1}: ${m}`).join("\n")}` : "",
     `RULES:
 - Order: call reveal_fact or adjust_attitude first if you need them, silently and before writing any words, then write your reply once. Your reply is only what your character says out loud: never mention checking, deciding, tools or the game. If you call record_statement or offer_choices after replying, don't add more words or repeat yourself.

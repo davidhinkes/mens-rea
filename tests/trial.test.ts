@@ -229,3 +229,22 @@ describe("D39: exhibits and the trial record", () => {
     expect(pr.admitted).toEqual(["f_grab"]);
   });
 });
+
+describe("D40: exhibits on the stand", () => {
+  it("the People's evidence is numbered, admitted defense records lettered; suppressed and excluded ones aren't in evidence", async () => {
+    const g = await import("../src/engine/game");
+    const vance = vanceJson as unknown as CaseFile;
+    const career = g.newCareer("T", "local_kid");
+    const pr = g.newProgress(vance, career);
+    pr.foundFacts = ["f_briggs_prior", "f_camera_log"];
+    g.fileWitnessList(vance, pr, [], ["f_camera_log", "f_briggs_prior"]);
+    pr.suppressed.push(vance.evidence[0].id);
+    g.offerExhibit(vance, pr, career, "f_camera_log", 3, () => 0);       // excluded
+    g.offerExhibit(vance, pr, career, "f_briggs_prior", 5, () => 0.999); // admitted
+    const ex = g.exhibitsInEvidence(vance, pr);
+    expect(ex.map((x) => x.id)).not.toContain(vance.evidence[0].id);
+    expect(ex.map((x) => x.id)).not.toContain("f_camera_log");
+    expect(ex.find((x) => x.id === vance.evidence[1].id)?.label).toBe("People's Exhibit 2");
+    expect(ex.find((x) => x.id === "f_briggs_prior")?.label).toBe("Defense Exhibit A");
+  });
+});

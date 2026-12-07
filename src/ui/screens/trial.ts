@@ -1,5 +1,5 @@
 // Trial (witness list, opening, both cases, closing) and the verdict.
-import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, waiveCross, exhibitCandidates, exhibitTitle, offerExhibit, motionTarget, trialRecord, BAR_WORDS } from "../../engine/game";
+import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, waiveCross, exhibitCandidates, exhibitTitle, offerExhibit, motionTarget, trialRecord, exhibitsInEvidence, BAR_WORDS } from "../../engine/game";
 import { EXHIBIT_BAR, MAX_DEFENSE_WITNESSES, MAX_EXHIBITS, MIN_WINNING_SCORE } from "../../engine/rules";
 import { type Review, type CaseFile, type Fact } from "../../engine/types";
 import { evaluate, narrateRuling, promisesKept } from "../../harness/director";
@@ -197,7 +197,8 @@ function exhibitsView() {
     h("div", { class: "section-title" }, "defense exhibits"),
     h("p", { class: "small" }, "Each record comes in on its custodian's sworn affidavit, with no witness (Evidence Code 1561, 1562). Tell the judge in plain words what it proves and why the law lets it in. One roll decides."),
     ex.map((f) => ruled[f.id] !== undefined
-      ? h("div", { class: "paper" }, h("span", { class: "stamp inline" }, ruled[f.id] ? "ADMITTED" : "EXCLUDED"), h("h3", null, exhibitTitle(f)), h("div", { class: "typed" }, f.text))
+      ? h("div", { class: "paper" }, h("span", { class: "stamp inline" }, ruled[f.id] ? "ADMITTED" : "EXCLUDED"),
+          h("h3", null, ruled[f.id] ? `${exhibitsInEvidence(c, p).find((x) => x.id === f.id)?.label}: ${exhibitTitle(f)}` : exhibitTitle(f)), h("div", { class: "typed" }, f.text))
       : h("div", { class: "frame stack" },
           h("div", null, h("b", null, exhibitTitle(f)), h("div", { class: "small muted" }, f.text)),
           composer("Why should the court admit it?", "Offer it", (text, out) => offerExhibitHearing(f, text, out)))));
@@ -227,7 +228,7 @@ async function offerExhibitHearing(f: Fact, text: string, out: HTMLElement) {
   await showDice(dice);
   const n = await nar;
   wait.remove();
-  const ruling = `${c.prosecutor.name}: ${n.prosecutor}\n\n${c.judge.name}: ${n.judge}\n\n${dice.success ? "ADMITTED. The jury will see it, and you can argue from it in closing." : "EXCLUDED. The jury won't see it, and you can't argue from it."}`;
+  const ruling = `${c.prosecutor.name}: ${n.prosecutor}\n\n${c.judge.name}: ${n.judge}\n\n${dice.success ? `ADMITTED as ${exhibitsInEvidence(c, p).find((x) => x.id === f.id)?.label ?? "a defense exhibit"}. The jury will see it. Put it in front of a witness with Show evidence, and argue from it in closing.` : "EXCLUDED. The jury won't see it, and you can't argue from it."}`;
   addDoc(p, "file", `Exhibit ruling: ${title}`, `${text}\n\n${ruling}\n\n— Commentary —\n${critiqueText(sc2)}`);
   save();
   hearing.append(h("div", { class: "paper" }, h("span", { class: "stamp inline" }, dice.success ? "ADMITTED" : "EXCLUDED"), h("h3", null, "Ruling"), h("div", { class: "typed" }, ruling)),

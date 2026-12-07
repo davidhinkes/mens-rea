@@ -251,6 +251,21 @@ export function offerExhibit(cf: CaseFile, pr: CaseProgress, career: Career, fac
   return dice;
 }
 
+/**
+ * Exhibits in evidence, as the court labels them (D40): the People's evidence by number (unless
+ * suppressed), the defense's admitted records by letter, in the order they were admitted.
+ */
+export function exhibitsInEvidence(cf: CaseFile, pr: CaseProgress): { id: string; label: string; title: string; text: string }[] {
+  const people = cf.evidence.map((e, i) => ({ e, i })).filter(({ e }) => !pr.suppressed.includes(e.id))
+    .map(({ e, i }) => ({ id: e.id, label: `People's Exhibit ${i + 1}`, title: e.name, text: e.description }));
+  const ruled = pr.exhibitRulings ?? {};
+  const defense = (pr.exhibits ?? []).filter((id) => ruled[id]).map((id, i) => {
+    const f = cf.facts.find((x) => x.id === id)!;
+    return { id, label: `Defense Exhibit ${String.fromCharCode(65 + i)}`, title: exhibitTitle(f), text: f.text };
+  });
+  return [...people, ...defense];
+}
+
 /** A short caption for an exhibit, from the fact's topic ("Records on the guard's past"). */
 export const exhibitTitle = (f: Fact) => `Records on ${f.topic || "the defense's finding"}`;
 

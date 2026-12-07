@@ -1,5 +1,5 @@
 // Slide-up sheets: case notes, documents, and the evidence picker.
-import { boardItems, evidenceWeight } from "../engine/game";
+import { exhibitsInEvidence, boardItems, evidenceWeight } from "../engine/game";
 import { h } from "./kit";
 import { pr, cf } from "./state";
 
@@ -45,10 +45,22 @@ export function openDocs() {
   sheet(h("h2", null, "Documents"), list);
 }
 
-export function pickEvidence(onPick: (item: { id: string; title: string; text: string }) => void) {
+export function pickEvidence(onPick: (item: { id: string; title: string; text: string; label?: string }) => void, inCourt = false) {
   const items = boardItems(cf(), pr!).filter((i) => !i.suppressed);
   let close = () => {};
-  close = sheet(h("h2", null, "Show them something"),
-    items.map((i) => h("div", { class: "boarditem" }, h("div", { class: "row" }, h("b", { class: "spacer" }, i.title),
-      h("button", { class: "small", onclick: () => { close(); onPick(i); } }, "Show")), h("div", { class: "txt small" }, i.text))));
+  const row = (i: { id: string; title: string; text: string; label?: string }, btn: string) => h("div", { class: "boarditem" },
+    h("div", { class: "row" }, h("b", { class: "spacer" }, i.label ? `${i.label}: ${i.title}` : i.title),
+      h("button", { class: "small", onclick: () => { close(); onPick(i); } }, btn)), h("div", { class: "txt small" }, i.text));
+  if (!inCourt) { close = sheet(h("h2", null, "Show them something"), items.map((i) => row(i, "Show"))); return; }
+  // On the stand (D40): exhibits in evidence go up for the witness and the jury; the rest of the
+  // file is only for the witness's eyes (to jog a memory or catch them out), and isn't evidence.
+  const ex = exhibitsInEvidence(cf(), pr!);
+  const inEv = new Set(ex.map((x) => x.id));
+  const rest = items.filter((i) => !inEv.has(i.id));
+  close = sheet(h("h2", null, "Show the witness something"),
+    h("div", { class: "section-title" }, "In evidence: the jury sees it too"),
+    ex.length ? ex.map((x) => row(x, "Show")) : h("p", { class: "small muted" }, "Nothing admitted yet."),
+    rest.length ? h("div", { class: "section-title" }, "Your file: only the witness sees it") : null,
+    rest.length ? h("p", { class: "small muted" }, "Not evidence. Showing it can jog a memory or catch a witness out, and what they say about it is testimony.") : null,
+    rest.map((i) => row(i, "Show")));
 }
