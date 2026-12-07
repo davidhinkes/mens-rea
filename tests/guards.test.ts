@@ -178,3 +178,41 @@ describe("L33: a queued save stays with the career that made it (#2)", () => {
     } finally { globalThis.fetch = real; }
   });
 });
+
+describe("L35: the validator reports malformed cases instead of throwing (#4)", () => {
+  const base = () => JSON.parse(JSON.stringify(vance));
+  it("difficulty out of range is an error", async () => {
+    const { validateCase } = await import("../src/engine/validate");
+    expect(validateCase({ ...base(), difficulty: 4 })).toContain("difficulty must be 1, 2 or 3.");
+    expect(validateCase(base())).toEqual([]);
+  });
+  it("a null entry is an error the generator can repair", async () => {
+    const { validateCase } = await import("../src/engine/validate");
+    expect(validateCase({ ...base(), leads: [null] })).toContain("leads[0] must be an object.");
+  });
+  it("no corruption of any field makes it throw", async () => {
+    const { validateCase } = await import("../src/engine/validate");
+    const junk = [undefined, null, 42, "x", [], {}, [null]];
+    let checked = 0;
+    for (const k of ["characters", "evidence", "facts", "leads", "motions", "pleaTiers"]) {
+      for (let i = 0; i < base()[k].length; i++) for (const field of Object.keys(base()[k][i])) for (const v of junk) {
+        const c = base(); c[k][i][field] = v;
+        expect(() => validateCase(c)).not.toThrow();
+        checked++;
+      }
+    }
+    for (const field of Object.keys(base())) for (const v of junk) {
+      const c = base(); c[field] = v;
+      expect(() => validateCase(c)).not.toThrow();
+    }
+    expect(checked).toBeGreaterThan(500);
+  });
+  it("the generator gets the errors and repairs on its second try", async () => {
+    const { generateCase } = await import("../src/harness/director");
+    const prompts: string[] = [];
+    const agent = { json: async (p: string) => { prompts.push(p); return prompts.length === 1 ? { ...base(), leads: [null] } : base(); } } as never;
+    const cf = await generateCase(agent, 2);
+    expect(cf.title).toBe(vance.title);
+    expect(prompts[1]).toContain("leads[0] must be an object.");
+  });
+});

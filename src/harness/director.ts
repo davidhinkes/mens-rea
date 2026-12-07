@@ -437,10 +437,10 @@ Reply with only the JSON object.`;
     const cf = await agent.json<CaseFile>(prompt, { tier: TIER.generator, effort: "low", mock: { role: "generator" } });
     if (cf && typeof cf === "object") {
       // Near-miss rule ids ("PC 459" for "PC 459/460") are fixed here rather than costing a retry.
-      for (const ch of [cf.charge, cf.lesserCharge]) if (ch?.code) ch.code = resolveRuleId(ch.code) ?? ch.code;
-      for (const m of Array.isArray(cf.motions) ? cf.motions : []) if (m?.rule) m.rule = resolveRuleId(m.rule) ?? m.rule;
+      for (const ch of [cf.charge, cf.lesserCharge]) if (typeof ch?.code === "string") ch.code = resolveRuleId(ch.code) ?? ch.code;
+      for (const m of Array.isArray(cf.motions) ? cf.motions : []) if (typeof m?.rule === "string") m.rule = resolveRuleId(m.rule) ?? m.rule;
       cf.id = `${String(cf.id || "case").replace(/[^a-z0-9-]/gi, "").toLowerCase().slice(0, 24)}-${Date.now().toString(36)}`;
-      if (Array.isArray(cf.pleaTiers)) cf.pleaTiers.sort((a, b) => b.minStrength - a.minStrength);
+      if (Array.isArray(cf.pleaTiers) && cf.pleaTiers.every((t) => typeof t?.minStrength === "number")) cf.pleaTiers.sort((a, b) => b.minStrength - a.minStrength);
     }
     lastErrs = validateCase(cf);
     if (!lastErrs.length) return cf;

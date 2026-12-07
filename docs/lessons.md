@@ -45,6 +45,7 @@ the rule a reviewer would need to catch it next time.
 | L32 | Witnesses said "ask me the proper way" and narrated the game | test + prompt rule |
 | L33 | A queued save could land on another career (#2) | test |
 | L34 | A reload reopened the closing (#3) | playthrough check + rule |
+| L35 | Malformed generated cases slipped past the validator (#4) | tests |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -494,3 +495,17 @@ deliberation has its own screen to resume from. `checkBluffs` never saves; each 
 its whole action is done. The verdict and its document are saved together. Check:
 `scripts/playthrough.py` reloads after the closing and fails if it reopens. Rule: an action's
 effects and the step that records it was taken are saved together, once.
+
+## L35. Malformed generated cases slipped past the validator (Dec 2026, #4)
+
+**What happened.** A case with `difficulty: 4` passed validation and then broke the office card.
+A case with `leads: [null]` made the validator throw, so the generator never got a list of
+problems to repair.
+
+**Cause.** The validator checked references between ids but trusted the shape of each entry and
+never checked some ranges.
+
+**Guard.** A shape pass checks every list entry's required fields and types before anything
+reads them, `difficulty` must be 1 to 3, and `validateCase` never throws: anything unexpected
+becomes an error. Tests: `tests/guards.test.ts` "L35", including every field of the Vance case
+set to junk. Rule: a validator reports, it never throws, and it checks shapes before references.

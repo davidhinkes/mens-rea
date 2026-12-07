@@ -1,8 +1,30 @@
 import { ruleById } from "./rules";
 import { SKILLS, type CaseFile } from "./types";
 
-/** Validate a case file. Returns a list of problems; empty means playable. */
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+const str = (x: unknown) => typeof x === "string" && x.trim().length > 0;
+const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+const strs = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === "string");
+
+/** The fields each list entry needs before anything reads it (L35). */
+const SHAPES: Record<string, [string, (x: unknown) => boolean, string][]> = {
+  characters: [["id", str, "a text id"], ["name", str, "a name"], ["role", str, "a role"], ["side", (x) => ["client", "neutral", "prosecution"].includes(x as string), '"client", "neutral" or "prosecution"'], ["startAttitude", num, "a number"], ["portraitSeed", num, "a number"]],
+  evidence: [["id", str, "a text id"], ["name", str, "a name"], ["description", str, "a description"], ["weight", num, "a number"]],
+  facts: [["id", str, "a text id"], ["topic", str, "a topic"], ["text", str, "text"], ["knownBy", strs, "a list of ids"], ["helpsDefense", (x) => typeof x === "boolean", "true or false"]],
+  leads: [["id", str, "a text id"], ["label", str, "a label"], ["blocks", num, "a number"], ["money", num, "a number"], ["reveals", strs, "a list of fact ids"]],
+  motions: [["id", str, "a text id"], ["name", str, "a name"], ["summary", str, "a summary"], ["rule", str, "a rule id"], ["difficulty", num, "a number"], ["supportedBy", strs, "a list of fact ids"], ["effects", (x) => Array.isArray(x) && x.every(isObj), "a list of effects"]],
+  pleaTiers: [["minStrength", num, "a number"], ["terms", str, "terms"], ["rating", (x) => [0, 1, 2, 3].includes(x as number), "0, 1, 2 or 3"]],
+};
+
+/**
+ * Validate a case file. Returns a list of problems; empty means playable. Never throws: a
+ * malformed file (a generated one, say) gets errors the generator can repair (L35).
+ */
 export function validateCase(cf: CaseFile): string[] {
+  try { return check(cf); } catch (e) { return [`Case file is malformed: ${(e as Error).message}`]; }
+}
+
+function check(cf: CaseFile): string[] {
   const errs: string[] = [];
   const need = (cond: unknown, msg: string) => { if (!cond) errs.push(msg); };
   if (!cf || typeof cf !== "object") return ["Case file is not an object."];
@@ -12,8 +34,16 @@ export function validateCase(cf: CaseFile): string[] {
   need(cf.charge?.name && cf.charge?.code, "Missing charge.");
   if (cf.charge?.code) need(ruleById(cf.charge.code), `Charge code ${cf.charge.code} is not in the legal code.`);
   if (cf.lesserCharge?.code) need(ruleById(cf.lesserCharge.code), `Lesser charge code ${cf.lesserCharge.code} is not in the legal code.`);
+  need([1, 2, 3].includes(cf.difficulty), "difficulty must be 1, 2 or 3.");
   const arrays = ["characters", "evidence", "facts", "leads", "motions", "pleaTiers"] as const;
   for (const k of arrays) need(Array.isArray(cf[k]), `${k} must be an array.`);
+  if (errs.length) return errs;
+  // Shapes first, so the checks below can read fields safely.
+  for (const k of arrays) (cf[k] as unknown[]).forEach((x, i) => {
+    if (!isObj(x)) { errs.push(`${k}[${i}] must be an object.`); return; }
+    for (const [field, ok, what] of SHAPES[k]) need(ok(x[field]), `${k}[${i}]${str(x.id) ? ` (${x.id})` : ""}: ${field} must be ${what}.`);
+  });
+  for (const f of cf.facts) if (isObj(f) && f.unlock !== undefined && !isObj(f.unlock)) errs.push(`Fact ${f.id}: unlock must be an object.`);
   if (errs.length) return errs;
 
   const ids = new Set<string>();
