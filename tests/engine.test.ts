@@ -64,7 +64,7 @@ describe("full case", () => {
     expect(career.money).toBe(750);
     const lead = followLead(vance, pr, career, "maintenance");
     expect(lead.sealed).toBe(true); // a subpoena: sealed at the court until released (D43)
-    expect(releaseRecords(vance, pr, "maintenance", 4).found.map((f) => f.id)).toEqual(["f_camera_log"]);
+    expect(releaseRecords(vance, pr, career, "maintenance", 4, () => 0.999).found.map((f) => f.id)).toEqual(["f_camera_log"]);
     findFact(vance, pr, "f_no_warning");
     const m = fileMotion(vance, pr, career, "m_suppress", 4, 2, fixed(roll(6)));
     expect(m.success).toBe(true); // bar 2 vs argument 4: target 5; 6 + 1 precedent + 2 ex-cop
@@ -208,14 +208,31 @@ describe("D43: subpoenaed records go sealed to the court", () => {
     expect(r.inv.sealed).toBe("maintenance");
     expect(pr.foundFacts).not.toContain("f_camera_log");
     expect(sealedLeads(vance, pr).map((l) => l.id)).toEqual(["maintenance"]);
-    // A weak reason: denied, still sealed, and the lawyer can ask again.
-    expect(releaseRecords(vance, pr, "maintenance", 2)).toEqual({ released: false, found: [] });
+    // D45: one roll in chambers. A baseless request can't win; a denied one may be renewed once.
+    const weak = releaseRecords(vance, pr, career, "maintenance", 1, () => 0.999);
+    expect(weak.released).toBe(false);
+    expect(weak.dice?.success).toBe(false);
     expect(pr.foundFacts).not.toContain("f_camera_log");
-    const ok = releaseRecords(vance, pr, "maintenance", 4);
+    const ok = releaseRecords(vance, pr, career, "maintenance", 4, () => 0.999);
     expect(ok.released).toBe(true);
     expect(ok.found.map((f) => f.id)).toEqual(["f_camera_log"]);
     expect(pr.sealed).toEqual([]);
-    expect(releaseRecords(vance, pr, "maintenance", 5).error).toBeTruthy(); // nothing left to release
+    expect(releaseRecords(vance, pr, career, "maintenance", 5).error).toBeTruthy(); // nothing left to release
+  });
+  it("D45: two tries at most, and most fair requests go through", async () => {
+    const { applyInvestigation, releaseRecords, canRequestRelease, motionTarget } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    applyInvestigation(vance, pr, career, "subpoena the log", { kind: "lead", id: "maintenance", narration: "x" });
+    expect(releaseRecords(vance, pr, career, "maintenance", 3, () => 0).released).toBe(false);
+    expect(canRequestRelease(pr, "maintenance")).toBe(true);
+    expect(releaseRecords(vance, pr, career, "maintenance", 3, () => 0).released).toBe(false);
+    expect(canRequestRelease(pr, "maintenance")).toBe(false);
+    expect(releaseRecords(vance, pr, career, "maintenance", 5, () => 0.999).error).toMatch(/won't revisit/);
+    // Realistic odds (D45): a bare but plausible request (2/5) needs about an 8, a reasoned one (4/5) about a 2.
+    const { RELEASE_BAR } = await import("../src/engine/rules");
+    expect(motionTarget(pr, career, RELEASE_BAR, 2)).toBeLessThanOrEqual(9);
+    expect(motionTarget(pr, career, RELEASE_BAR, 4)).toBeLessThanOrEqual(3);
   });
   it("leads that aren't subpoenas still find their facts at once", async () => {
     const { applyInvestigation } = await import("../src/engine/game");

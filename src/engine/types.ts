@@ -200,6 +200,7 @@ export interface CaseProgress {
   openingPromises?: { claim: string; contradicts: boolean }[]; // opening claims the evidence must later back up
   investigations?: Investigation[];
   sealed?: string[];            // lead ids whose subpoenaed records wait at the court for release (D43)
+  releaseTries?: Record<string, number>; // lead id -> requests to release made (D45)
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
 }
 
