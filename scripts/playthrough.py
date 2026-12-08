@@ -44,6 +44,17 @@ async def main():
         await pg.fill("textarea", "Find out who else was working in the store that night."); await pg.click("button:has-text('Do it')"); await pg.wait_for_timeout(700)
         if await pg.locator(".dice-bg").count(): await pg.click(".dice-bg >> text=Continue")
         await pg.screenshot(path=f"{SHOTS}/06b-investigate.png", full_page=True)
+        # D43: a records subpoena goes sealed to the court; the judge releases it on a good reason.
+        await pg.fill("textarea", "Subpoena the store's camera maintenance log."); await pg.click("button:has-text('Do it')"); await pg.wait_for_timeout(900)
+        if await pg.locator(".dice-bg").count(): await pg.click(".dice-bg >> text=Continue")
+        if not await pg.locator(".section-title:text-is('Sealed at the court')").count(): errs.append("D43: no sealed records after a subpoena")
+        else:
+            await pg.fill(".frame:has-text('Ask the judge') textarea", "The log shows whether the aisle 4 camera worked that night. That matters because the footage went missing.")
+            await pg.click("button:has-text('Ask the judge to release them')"); await pg.wait_for_timeout(1500)
+            await pg.screenshot(path=f"{SHOTS}/06e-release.png", full_page=True)
+            if not await pg.locator("text=releases the records").count(): errs.append("D43: records not released")
+            await pg.click("text=Back to discovery"); await pg.wait_for_timeout(300)
+            if await pg.locator(".section-title:text-is('Sealed at the court')").count(): errs.append("D43: released records still listed as sealed")
         await pg.click(".item:has-text('Ruth Vance') >> text=Talk"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f"{SHOTS}/06c-again.png")
         await pg.click(".earlier summary"); await pg.wait_for_timeout(200)

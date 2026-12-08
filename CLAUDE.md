@@ -99,7 +99,7 @@ replay the real prompt and check `stop_reason` (L28).
   and key cases (Miranda, Seibert, Brady, Trombetta, Estes). Rule ids in
   `src/engine/rules.ts` are what motions and arguments cite; charges must use them too.
   Never invent statutes or case law, in code or in prompts.
-- Open-ended play (D22, D23): no menus for investigation or motions. Free text goes to an
+- Open-ended play (D22, D23, D42): no menus for investigation or motions, and no time limit on discovery. Records subpoenas wait sealed at the court until the judge releases them (D43). Free text goes to an
   agent that matches it against the case's hidden leads, people and motions; the engine
   applies the result. Unmatched requests never create facts. Witness statements recorded in
   interviews are testimony on the board, capped per witness.

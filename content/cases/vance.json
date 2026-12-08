@@ -300,7 +300,8 @@
       "reveals": [
         "f_camera_log"
       ],
-      "hint": "asking for camera maintenance, service or IT logs, or records showing whether the camera worked (not just the footage itself)"
+      "hint": "asking for camera maintenance, service or IT logs, or records showing whether the camera worked (not just the footage itself)",
+      "subpoena": true
     },
     {
       "id": "history",
@@ -315,7 +316,8 @@
         "dc": 10
       },
       "failText": "Dockside Security won't say why he left. Nobody you call remembers him, or wants to.",
-      "hint": "looking into the guard's background, employment history, prior complaints, or prior use of force"
+      "hint": "looking into the guard's background, employment history, prior complaints, or prior use of force",
+      "subpoena": true
     }
   ],
   "motions": [

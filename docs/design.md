@@ -79,6 +79,8 @@ case**. That number sets the plea offers you get and your odds with the jury.
 | D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
 | D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
 | D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D43 | Subpoenaed records go to the court first | A lead marked `subpoena` (records held by someone outside the case) doesn't reveal its facts at once: the records wait sealed at the court. The player tells the judge why the defense needs them; a plain-English reason that clears the bar (score 3+, no die) gets them released, and a weak one leaves them sealed with the commentary explaining why, so the player can ask again. The investigator narrates issuing and serving the subpoena; the engine says where the records went | David was unsure when and how subpoenas happen; this follows California's real two steps (issue and serve, then release) and teaches them |
+| D42 | Discovery has no time limit | Investigating and interviewing cost no days and discovery never runs out; the player closes it when ready. Leads can still cost money | David found the day budget silly |
 | D41 | One save for the game | The career (with its client board) and the open case's progress are saved together in one `game` document, in a single write. Case files stay separate (`case-<id>`, written before anything points to them). Older saves with separate `career` and `progress-<id>` documents still load, and an open case whose progress was never saved reopens as it was when taken | A failed second write could leave the career pointing at a case with no progress, and the case vanished from the board (#7, L38) |
 | D40 | Exhibits on the stand | On the stand, Show evidence has two parts. Exhibits in evidence (the People's by number unless suppressed, admitted defense records by letter) go up for the witness and the jury; the witness can't pretend they say something else, and can explain, minimize or concede. The rest of the file is shown to the witness only, to jog a memory or catch them out; what they say about it is testimony | Real examinations use exhibits with a witness; confronting Briggs with his own firing record should be possible |
 | D39 | Exhibits and the trial record | A closing may only argue from the trial record: the People's evidence (unless suppressed), what witnesses said on the stand (direct or cross), and admitted exhibits. Anything else in the lawyer's file draws a "not in evidence" objection (CALCRIM 222). Records found in discovery (from leads, not people) can be listed with the witness list (PC 1054.3(a)(2)) and offered in the defense case on the custodian's affidavit, with no witness (EC 1271, 1561, 1562). The offer is argued in plain words and ruled like a motion: legal bar 3 against the argument, one roll. Admitted exhibits weaken the People's case like testimony | David asked how to get Briggs's firing in front of the jury; before this, a closing could cite anything in the file, and records nobody could testify to could never come in |
@@ -167,15 +169,23 @@ flowchart TD
   People's witnesses.
 - **Everything else is free text.** "Find out who else was working that night." "Subpoena
   the camera maintenance log." An investigator agent maps the request onto the case's
-  hidden **leads** and **people**. It never sees the facts behind them. The engine applies
-  the cost in time blocks and money and decides what's found. A plausible request that finds
-  nothing still costs time. An unmatched request never creates a fact.
-- **Interviews** cost a time block (the client is free). Characters reveal guarded facts
+  hidden **leads** and **people**. It never sees the facts behind them. The engine charges
+  any money a lead costs and decides what's found. An unmatched request never creates a fact.
+- **No time limit** (D42). Discovery lasts as long as the player likes; it ends when they
+  close it and go to motions.
+- **Subpoenas for records** (D43, PC 1326) are free-text requests like any other. The
+  narration follows the real process: the clerk issues the subpoena duces tecum and it's served
+  on the custodian of records. A lead marked `subpoena` then goes **sealed to the court**
+  instead of straight into the notes. The player asks the judge to release it, in plain words:
+  the evaluator scores the reason (kind `release`), and a score of 3 or more (`RELEASE_BAR`)
+  releases the records and reveals their facts. Below that they stay sealed and the player can
+  ask again. Admitting them as evidence is a separate step at trial (D39).
+- **Interviews** are free. Characters reveal guarded facts
   only through `reveal_fact`, which the engine allows by attitude, by evidence you've shown
   them, or by a skill check rolled once per conversation. When a witness says something
   specific and usable, it goes on the record (`record_statement`) as an attributed
   statement: citable testimony, not ground truth. A witness can give at most 6.
-- **Coming back** (D32). Each interview is a new visit (and costs a day), but nothing is
+- **Coming back** (D32). Each interview is a new visit, but nothing is
   forgotten: your earlier talks with that person show above the new one, they greet you
   according to their attitude, and they remember earlier talks through short summaries
   written when you left. Every talk's transcript is filed to Documents.
@@ -581,7 +591,7 @@ A case file (`src/engine/types.ts` `CaseFile`) contains:
 - evidence with weights
 - facts: who knows them, how they unlock, what they undercut, and whether they help the
   defense
-- leads, motions with their effects, plea tiers, outcomes, fee, time blocks and difficulty
+- leads, motions with their effects, plea tiers, outcomes, fee, time blocks (kept in the format, unused since D42) and difficulty
 
 `validateCase` checks, among other things:
 

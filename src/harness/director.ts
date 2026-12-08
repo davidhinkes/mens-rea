@@ -180,7 +180,7 @@ export function cleanReply(t: string) {
 // ---------- evaluator ----------
 
 
-export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice" | "exhibit";
+export type ArgumentKind = "motion" | "counter" | "opening" | "cross" | "direct" | "closing" | "advice" | "exhibit" | "release";
 
 /** What "clearing the bar" means for each kind of argument (D37): the one thing the score answers. */
 const BAR_FOR: Record<ArgumentKind, string> = {
@@ -191,6 +191,7 @@ const BAR_FOR: Record<ArgumentKind, string> = {
   direct: "Did open questions let the witness tell the jury something that helps the defense, in a way the jury can follow and believe?",
   closing: "Does it tie the evidence the jury heard to reasonable doubt (or to the lesser charge) in a way a jury could follow and accept? The burden is on the People (CALCRIM 220): the defense doesn't have to disprove or explain away all their evidence. One solid, evidence-backed reason to doubt an element clears the bar, if it acknowledges the People's strongest evidence rather than pretending it isn't there. Naming that evidence and giving one fair reason to discount it is enough; a full rebuttal is not required.",
   advice: "Would the client understand the advice and why it's in their interest?",
+  release: "Would a fair judge release these subpoenaed records to the defense (PC 1326)? What matters: a plausible, specific reason the records could help the defense on a real issue in this case, not a fishing expedition. It need not prove what's in them. Plain words are fine: \"they'll show whether the camera worked that night, and that matters because the footage went missing\" clears the bar.",
   exhibit: "Would a fair judge admit this record? What matters: it helps prove a disputed point (say what), and there's a lawful way in. A business record comes in on its custodian's sworn affidavit (EC 1271, 1561, 1562); evidence that the alleged victim was violent can be offered to show he was the aggressor here (EC 1103); the court may still keep it out if it's more prejudicial or distracting than useful (EC 352). Plain words are fine: \"it's his employer's own file, and it shows he roughs people up, which is what happened here\" clears the bar.",
 };
 
@@ -199,7 +200,7 @@ export async function evaluate(
 ): Promise<Score> {
   const board = boardItems(cf, pr).filter((b) => !b.suppressed);
   const record = trialRecord(cf, pr);
-  const audience = kind === "motion" || kind === "exhibit" ? `Judge ${cf.judge.name.replace(/^Judge /, "")} (${cf.judge.temperament})`
+  const audience = kind === "motion" || kind === "exhibit" || kind === "release" ? `Judge ${cf.judge.name.replace(/^Judge /, "")} (${cf.judge.temperament})`
     : kind === "counter" ? `${cf.prosecutor.name} (${cf.prosecutor.style})`
     : kind === "advice" ? "the client" : "a jury of twelve Los Angeles County residents";
   const prompt = `You are the impartial scorer in the legal game Mens Rea. Score the defense lawyer's argument from 1 to 5.
@@ -221,7 +222,7 @@ ${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}`}
 THE PLAYER IS USUALLY NOT A LAWYER. Score the substance, not legal vocabulary.
 
 THE ONE QUESTION (D37): does this argument clear the bar for its purpose? ${BAR_FOR[kind]}
-Judge it as a whole, the way a fair ${kind === "motion" ? "judge" : kind === "counter" ? "prosecutor" : kind === "advice" ? "client" : "juror"} would. A good argument does NOT need every element: one strong point, clearly made and grounded in the notes, can carry it. A missing element lowers the score only if it is what this argument actually needed. Judge what the argument does, not what else it could have said: don't mark it down for points it left out or for the other side's best evidence it didn't answer, unless ignoring that evidence makes the argument fail. Naming a statute or case is a bonus, never required.
+Judge it as a whole, the way a fair ${kind === "motion" || kind === "exhibit" || kind === "release" ? "judge" : kind === "counter" ? "prosecutor" : kind === "advice" ? "client" : "juror"} would. A good argument does NOT need every element: one strong point, clearly made and grounded in the notes, can carry it. A missing element lowers the score only if it is what this argument actually needed. Judge what the argument does, not what else it could have said: don't mark it down for points it left out or for the other side's best evidence it didn't answer, unless ignoring that evidence makes the argument fail. Naming a statute or case is a bonus, never required.
 Scale:
 5 = clears it easily: compelling, hard to answer
 4 = clears it: the key point lands and holds up
@@ -416,7 +417,7 @@ Follow the EXACT JSON structure of the example below (same keys and types). Requ
 - 4-6 characters including the client (side "client"); at least one prosecution witness with "testifies": true; others "neutral" or "prosecution". Give every character a distinct personality and voice; real people with mixed motives. Some can be funny.
 - 3-5 evidence items with weights 5-25 summing to 55-90.
 - 7-10 facts. Each fact has a non-spoiling "topic". At least 4 facts help the defense and undercut evidence or support a motion; 1-2 facts hurt the client (helpsDefense false), e.g. a partial admission, creating a moral dilemma. Facts are known by characters (ids) or by leads ("lead:<lead id>"). Use unlock conditions: attitude thresholds (0-2), skill checks (dc 10-16, skills: precedent, rhetoric, suspicion, empathy, composure, memory, conscience, ambition), or "shown" ids.
-- 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu).
+- 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu). A lead that gets records from a business, employer, hospital or agency outside the case by subpoena has "subpoena": true (the records go sealed to the court and the judge must release them, PC 1326); visiting a scene, canvassing or public records have no subpoena flag.
 - Mark characters who are NOT in the police report as "hidden": true with a "findHint" (what the lawyer would ask to find them). At least one useful witness should be hidden. Prosecution witnesses and the client are not hidden.
 - Give the client and every non-prosecution character a "weakness": the one point the prosecutor would attack if the defense calls them to testify (bias, a bad vantage point, a grudge, something they did wrong). One sentence. Facts the client knows that hurt them ("helpsDefense": false) also come out if the client testifies, which should make putting them on the stand a real dilemma.
 - 2-4 motions citing rule ids from the list above (real California procedure: PC 1538.5 suppression, Miranda, PC 995, Trombetta, in limine under EC 352/1101/1103, etc.), each with supportedBy fact ids and effects (suppress/strength/reduce_charge/jury). Only use reduce_charge if there is a lesserCharge.
@@ -470,7 +471,7 @@ The lawyer (${career.name}) asks you to do this:
 """${ask.slice(0, 800)}"""
 
 HIDDEN MENU (the only things this request can actually turn up; never mention items the lawyer didn't ask about):
-${leads.map((l) => `- lead ${l.id}: ${l.label}. Matches requests like: ${l.hint ?? l.label}. Costs ${l.blocks} day(s) and $${l.money}.`).join("\n") || "- (no open leads)"}
+${leads.map((l) => `- lead ${l.id}: ${l.label}. Matches requests like: ${l.hint ?? l.label}.${l.money ? ` Costs $${l.money}.` : ""}`).join("\n") || "- (no open leads)"}
 ${hidden.map((c) => `- person ${c.id}: ${c.name}, ${c.role}. Found by: ${c.findHint ?? "asking about them"}.`).join("\n")}
 
 Decide what this request realistically accomplishes:
@@ -478,7 +479,9 @@ Decide what this request realistically accomplishes:
 - If it's a person the lawyer already knows, return kind "none", plausible false, and tell them to go talk to that person from their contacts.
 - If it's something a defense lawyer can't legally or practically do (e.g. search someone's home, get sealed police files without a Pitchess motion), return kind "none", plausible false, and explain the real procedure briefly (this is also a teaching game).
 - If it's reasonable but matches nothing, return kind "none", plausible true: a realistic dead end.
-NARRATION: 2-3 sentences, second person, describing the realistic process (subpoena duces tecum, informal discovery request to the DA, canvassing staff, pulling records). NEVER state what was found, never invent facts, documents, names or contents. The game adds any findings itself. For a person, say how you tracked them down and that they'll talk if approached.
+NARRATION: 2-3 sentences, second person, describing the realistic process (informal discovery request to the DA, canvassing staff, pulling public records, a subpoena). NEVER state what was found, never invent facts, documents, names or contents. The game adds any findings itself. For a person, say how you tracked them down and that they'll talk if approached.
+SUBPOENAS (California, PC 1326): a subpoena for records that a menu lead covers IS a match: return that lead (kind "lead"), even though the records arrive later; the game handles what happens to them. For records held by someone outside the case, the court clerk issues a subpoena duces tecum and a process server serves it on the custodian of records. For a subpoena, narrate only that much, for the records the lawyer actually asked for; the game says what happens to the records next. Never say they were released, where they went, or what's in them.
+ALWAYS narrate the lawyer's own request in their terms. If it matched nothing, never describe a menu item instead.
 
 Reply with only JSON: {"kind": "lead"|"person"|"none", "id": "menu id or null", "plausible": true|false, "narration": "..."}`;
   try {
