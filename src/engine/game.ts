@@ -1,9 +1,9 @@
 // Pure game logic. The UI and the harness call these; nothing here talks to a model.
 import { check, defaultRng, type Rng } from "./dice";
-import {
+import { RELEASE_BAR,
   ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, HARM_IN_COURT, IMPEACH_DC,
   MAX_DEFENSE_WITNESSES, MAX_OBJECTIONS, MIN_WINNING_SCORE, SCORE_MOD,
-  MAX_EXHIBITS, EXHIBIT_BAR,
+  MAX_EXHIBITS,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
@@ -235,20 +235,29 @@ export function onTheRecord(pr: CaseProgress, factId: string, wasNew: boolean) {
  * sworn affidavit (EC 1561, 1562), without a live witness.
  */
 export function exhibitCandidates(cf: CaseFile, pr: CaseProgress): Fact[] {
+  // Helpful or not: the lawyer reviews what came back and decides what to list (D44).
   return pr.foundFacts.map((id) => cf.facts.find((f) => f.id === id)!)
-    .filter((f) => f && f.helpsDefense && f.knownBy.some((k) => k.startsWith("lead:")));
+    .filter((f) => f && f.knownBy.some((k) => k.startsWith("lead:")));
 }
 
-/** One offer of an exhibit, ruled on one roll of the player's: the same math as a motion (D27). */
-export function offerExhibit(cf: CaseFile, pr: CaseProgress, career: Career, factId: string, score: number, rng: Rng = defaultRng): DiceResult | string {
-  const f = cf.facts.find((x) => x.id === factId);
-  if (!f || !(pr.exhibits ?? []).includes(factId)) return "That isn't on your exhibit list.";
-  if ((pr.exhibitRulings ?? {})[factId] !== undefined) return "The court has already ruled on that exhibit.";
-  const dice = check(`Offer: ${exhibitTitle(f)}`, motionTarget(pr, career, EXHIBIT_BAR, score), [{ label: "Precedent", value: career.skills.precedent }], rng, score >= MIN_WINNING_SCORE);
-  pr.log.push(dice);
-  (pr.exhibitRulings ??= {})[factId] = dice.success;
-  if (dice.success) onTheRecord(pr, factId, false);
-  return dice;
+/**
+ * Listed exhibits come into evidence (D44): records released under subpoena or found in discovery
+ * are admitted on the custodian's affidavit, with no offer hearing. Idempotent, and an exhibit the
+ * court already excluded (an older save) stays excluded.
+ */
+export function admitExhibits(pr: CaseProgress, cf?: CaseFile): string[] {
+  const ruled = (pr.exhibitRulings ??= {});
+  const now = (pr.exhibits ?? []).filter((id) => ruled[id] === undefined);
+  for (const id of now) {
+    ruled[id] = true;
+    const f = cf?.facts.find((x) => x.id === id);
+    if (f && !f.helpsDefense) {
+      // A record that hurts the client, listed anyway: the jury sees it (L4: strength goes up).
+      const list = (pr.admitted ??= []);
+      if (!list.includes(id)) { list.push(id); pr.strengthShift += ADMIT_STRENGTH; }
+    } else onTheRecord(pr, id, false);
+  }
+  return now;
 }
 
 /**
@@ -274,11 +283,6 @@ export const exhibitTitle = (f: Fact) => `Records on ${f.topic || "the defense's
 export function startConversation(cf: CaseFile, pr: CaseProgress, charId: string, context: Conversation["context"]): Conversation | string {
   const c = cf.characters.find((x) => x.id === charId);
   if (!c) return "Unknown character.";
-  if (context === "interview") {
-    const cost = c.interviewCost ?? (c.id === cf.clientId ? 0 : 1);
-    if (pr.blocksLeft < cost) return "Not enough time before trial.";
-    pr.blocksLeft -= cost;
-  }
   const conv: Conversation = {
     id: `${charId}:${pr.conversations.length}`,
     characterId: charId,
@@ -312,16 +316,14 @@ export function priorLines(pr: CaseProgress, charId: string, exceptId?: string):
 
 // ---------- leads ----------
 
-export interface LeadResult { ok: boolean; message: string; found: Fact[]; dice?: DiceResult; }
+export interface LeadResult { ok: boolean; message: string; found: Fact[]; dice?: DiceResult; sealed?: boolean; }
 
 export function followLead(cf: CaseFile, pr: CaseProgress, career: Career, leadId: string, rng: Rng = defaultRng): LeadResult {
   const lead = cf.leads.find((l) => l.id === leadId);
   if (!lead) return { ok: false, message: "No such lead.", found: [] };
   if (pr.leadsDone.includes(leadId)) return { ok: false, message: "Already done.", found: [] };
-  if (pr.blocksLeft < lead.blocks) return { ok: false, message: "Not enough time before trial.", found: [] };
   if (career.money < lead.money) return { ok: false, message: `That costs $${lead.money}. You can't afford it.`, found: [] };
-  pr.blocksLeft -= lead.blocks;
-  career.money -= lead.money;
+  career.money -= lead.money; // discovery has no time limit (D42): only money is spent
   pr.leadsDone.push(leadId);
   let dice: DiceResult | undefined;
   if (lead.check) {
@@ -329,8 +331,33 @@ export function followLead(cf: CaseFile, pr: CaseProgress, career: Career, leadI
     pr.log.push(dice);
     if (!dice.success) return { ok: true, message: lead.failText ?? "It came to nothing.", found: [], dice };
   }
+  if (lead.subpoena) {
+    // Subpoenaed records go to the court; the judge decides whether the defense sees them (D43).
+    (pr.sealed ??= []).push(lead.id);
+    return { ok: true, message: "The records went sealed to the court.", found: [], dice, sealed: true };
+  }
   const found = lead.reveals.filter((id) => findFact(cf, pr, id)).map((id) => cf.facts.find((f) => f.id === id)!);
   return { ok: true, message: found.length ? "New finding." : "Nothing new.", found, dice };
+}
+
+export const SEALED_TEXT = "The custodian sends the records sealed to the court, not to you (PC 1326). They'll wait there until you ask the judge to release them.";
+
+/** Subpoenaed records waiting at the court for the judge to release them (D43). */
+export function sealedLeads(cf: CaseFile, pr: CaseProgress) {
+  return (pr.sealed ?? []).map((id) => cf.leads.find((l) => l.id === id)!).filter(Boolean);
+}
+
+/**
+ * Ask the judge to release subpoenaed records (PC 1326). The request clears the bar or it
+ * doesn't: no die, and the lawyer may ask again with a better reason (D43).
+ */
+export function releaseRecords(cf: CaseFile, pr: CaseProgress, leadId: string, score: number): { released: boolean; found: Fact[]; error?: string } {
+  const lead = cf.leads.find((l) => l.id === leadId);
+  if (!lead || !(pr.sealed ?? []).includes(leadId)) return { released: false, found: [], error: "Those records aren't waiting at the court." };
+  if (score < RELEASE_BAR) return { released: false, found: [] };
+  pr.sealed = pr.sealed!.filter((id) => id !== leadId);
+  const found = lead.reveals.filter((id) => findFact(cf, pr, id)).map((id) => cf.facts.find((f) => f.id === id)!);
+  return { released: true, found };
 }
 
 // ---------- open investigation ----------
@@ -359,7 +386,8 @@ export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Caree
     if (lead && !pr.leadsDone.includes(lead.id)) {
       const r = followLead(cf, pr, career, lead.id, rng);
       if (!r.ok) return { inv: { ...base, outcome: "refused", blocks: 0, money: 0 }, found: [], error: r.message };
-      const inv: Investigation = { ...base, narration: r.dice && !r.dice.success ? `${d.narration} ${lead.failText ?? "It comes to nothing."}` : d.narration, outcome: "lead", findings: r.found.map((f) => f.id), blocks: lead.blocks, money: lead.money };
+      const inv: Investigation = { ...base, narration: r.dice && !r.dice.success ? `${d.narration} ${lead.failText ?? "It comes to nothing."}`
+        : r.sealed ? `${d.narration} ${SEALED_TEXT}` : d.narration, outcome: "lead", findings: r.found.map((f) => f.id), sealed: r.sealed ? lead.id : undefined, blocks: 0, money: lead.money };
       log.push(inv);
       return { inv, found: r.found, dice: r.dice };
     }
@@ -373,11 +401,9 @@ export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Caree
       return { inv, found: [] };
     }
   }
-  // A plausible dead end costs time; an impossible request costs nothing.
+  // A dead end costs nothing: discovery has no time limit (D42).
   const plausible = d.kind === "none" ? d.plausible : true;
-  const blocks = plausible && pr.blocksLeft > 0 ? 1 : 0;
-  pr.blocksLeft -= blocks;
-  const inv: Investigation = { ...base, outcome: plausible ? "none" : "refused", blocks, money: 0 };
+  const inv: Investigation = { ...base, outcome: plausible ? "none" : "refused", blocks: 0, money: 0 };
   log.push(inv);
   return { inv, found: [] };
 }
@@ -621,6 +647,7 @@ export function fileWitnessList(cf: CaseFile, pr: CaseProgress, ids: string[], e
   pr.defenseWitnesses = list;
   pr.exhibits = ex;
   pr.testimony ??= {};
+  admitExhibits(pr, cf);
   return null;
 }
 

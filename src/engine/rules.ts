@@ -18,6 +18,7 @@ export const LEGAL_CODE: Rule[] = [
   { id: "Brady", title: "Brady v. Maryland (1963); PC 1054.1", text: "The prosecution must disclose evidence favorable to the defense, including evidence that impeaches its witnesses." },
   { id: "Trombetta", title: "California v. Trombetta (1984); Arizona v. Youngblood (1988)", text: "When potentially useful evidence is lost or destroyed in bad faith, the court may impose sanctions, including instructing the jury it may infer the evidence would have favored the defense." },
   { id: "CALCRIM 222", title: "Evidence; what the attorneys say is not evidence", text: "The jury decides the case on the evidence: testimony, exhibits and stipulations. Nothing the attorneys say, in opening statements, closing arguments or questions, is evidence. In closing, counsel may argue what the evidence means and the reasonable inferences from it, but may not state facts that were never put in evidence." },
+  { id: "PC 1326", title: "Subpoenas for records", text: "The court clerk issues a subpoena duces tecum for the defense; it is served on whoever holds the records. Records subpoenaed by the defense from someone who isn't a party go to the court, not to the defense, and the court decides whether the defense may receive them (it may first review them privately). The defense needs a plausible reason the records could help on a real issue in the case, not a fishing expedition." },
   { id: "PC 1054.3", title: "Reciprocal discovery", text: "The defense must disclose to the prosecution the names of the witnesses it intends to call at trial (other than the defendant), their relevant statements, and any real evidence it intends to offer, at least 30 days before trial (PC 1054.7)." },
   { id: "EC 1271 / 1561", title: "Business records", text: "A business's record of an act or event, made in the regular course of business at or near the time, is an exception to the hearsay rule (EC 1271). Records produced under a subpoena duces tecum with the custodian's sworn affidavit come in as if the custodian had testified (EC 1561, 1562)." },
   { id: "5th Am", title: "Right not to testify; Griffin v. California (1965)", text: "A defendant cannot be forced to testify, and the prosecution may not comment on the choice to stay silent. A defendant who does testify can be cross-examined like any witness." },
@@ -129,7 +130,7 @@ export const MOTION_UNSUPPORTED_PENALTY = 8;
 export const COURT_REVEAL_STRENGTH = 5;
 export const MAX_DEFENSE_WITNESSES = 3;
 export const MAX_EXHIBITS = 3;           // records the defense may list and offer (D39)
-export const EXHIBIT_BAR = 3;            // the law's demand for a relevant record with a custodian's affidavit
+export const RELEASE_BAR = 3;            // score a request must reach for the judge to release subpoenaed records (D43)
 export const ADMIT_STRENGTH = 3;          // a helpful finding put before the jury in testimony
 export const HARM_IN_COURT = 8;           // a damaging fact the People bring out on cross
 export const IMPEACH_DC = 12;

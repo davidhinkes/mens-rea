@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import vanceJson from "../content/cases/vance.json";
 import {
+  releaseRecords,
   acceptPlea, caseStrength, closeCase, counterPlea, fileMotion, findFact, followLead,
   newCareer, newProgress, pleaTierIndex, rollVerdict, scoreClosing, scoreOpening,
   startConversation, takeCase, tryReveal,
@@ -62,7 +63,8 @@ describe("full case", () => {
     const pr = newProgress(vance, career);
     expect(career.money).toBe(750);
     const lead = followLead(vance, pr, career, "maintenance");
-    expect(lead.found.map((f) => f.id)).toEqual(["f_camera_log"]);
+    expect(lead.sealed).toBe(true); // a subpoena: sealed at the court until released (D43)
+    expect(releaseRecords(vance, pr, "maintenance", 4).found.map((f) => f.id)).toEqual(["f_camera_log"]);
     findFact(vance, pr, "f_no_warning");
     const m = fileMotion(vance, pr, career, "m_suppress", 4, 2, fixed(roll(6)));
     expect(m.success).toBe(true); // bar 2 vs argument 4: target 5; 6 + 1 precedent + 2 ex-cop
@@ -175,5 +177,57 @@ describe("opening promises", () => {
     const r = brokenPromises(pr, ["a", "b", "c"].map((claim) => ({ claim, contradicts: false })));
     expect(r.map((x) => x.caught)).toEqual([true, true, false]);
     expect(pr.juryMood).toBe(0);
+  });
+});
+
+describe("D42: discovery has no time limit", () => {
+  it("interviews, leads and dead ends never run out of time", async () => {
+    const { applyInvestigation, startConversation } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    career.money = 10_000;
+    const pr = newProgress(vance, career);
+    pr.blocksLeft = 0; // even an old save that ran out
+    for (let i = 0; i < 20; i++) expect(typeof startConversation(vance, pr, "priya", "interview")).toBe("object");
+    for (let i = 0; i < 20; i++) expect(applyInvestigation(vance, pr, career, "canvass the block", { kind: "none", plausible: true, narration: "x" }).error).toBeUndefined();
+    const lead = vance.leads[0];
+    const before = career.money;
+    const r = applyInvestigation(vance, pr, career, "do it", { kind: "lead", id: lead.id, narration: "x" }, () => 0.999);
+    expect(r.error).toBeUndefined();
+    expect(r.inv.blocks).toBe(0);
+    expect(career.money).toBe(before - lead.money);
+  });
+});
+
+describe("D43: subpoenaed records go sealed to the court", () => {
+  it("a subpoena lead finds nothing until the judge releases it", async () => {
+    const { applyInvestigation, releaseRecords, sealedLeads } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    const r = applyInvestigation(vance, pr, career, "subpoena the camera maintenance log", { kind: "lead", id: "maintenance", narration: "x" });
+    expect(r.found).toEqual([]);
+    expect(r.inv.sealed).toBe("maintenance");
+    expect(pr.foundFacts).not.toContain("f_camera_log");
+    expect(sealedLeads(vance, pr).map((l) => l.id)).toEqual(["maintenance"]);
+    // A weak reason: denied, still sealed, and the lawyer can ask again.
+    expect(releaseRecords(vance, pr, "maintenance", 2)).toEqual({ released: false, found: [] });
+    expect(pr.foundFacts).not.toContain("f_camera_log");
+    const ok = releaseRecords(vance, pr, "maintenance", 4);
+    expect(ok.released).toBe(true);
+    expect(ok.found.map((f) => f.id)).toEqual(["f_camera_log"]);
+    expect(pr.sealed).toEqual([]);
+    expect(releaseRecords(vance, pr, "maintenance", 5).error).toBeTruthy(); // nothing left to release
+  });
+  it("leads that aren't subpoenas still find their facts at once", async () => {
+    const { applyInvestigation } = await import("../src/engine/game");
+    const career = newCareer("Test", "local_kid");
+    const pr = newProgress(vance, career);
+    const r = applyInvestigation(vance, pr, career, "walk the exit", { kind: "lead", id: "scene", narration: "x" });
+    expect(r.found.map((f) => f.id)).toEqual(["f_wet_floor"]);
+    expect(r.inv.sealed).toBeUndefined();
+  });
+  it("the validator rejects a non-boolean subpoena flag", () => {
+    const c = JSON.parse(JSON.stringify(vance)); c.leads[0].subpoena = "yes";
+    expect(validateCase(c).join()).toContain("subpoena must be true or false");
+    expect(validateCase(vance)).toEqual([]);
   });
 });

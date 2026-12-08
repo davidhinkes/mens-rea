@@ -51,7 +51,7 @@ export interface Character {
   dockSide?: boolean;           // dock community member (affects some backstories)
   portraitSeed: number;
   testifies?: boolean;          // prosecution witness at trial
-  interviewCost?: number;       // time blocks; default 1 (client = 0)
+  interviewCost?: number;       // unused since D42 (discovery has no time limit)
   hidden?: boolean;             // not in the DA's packet: the player must find them
   findHint?: string;            // what kind of request would turn them up
   weakness?: string;            // what the prosecution attacks if the defense calls them (never shown before)
@@ -66,6 +66,7 @@ export interface Lead {
   check?: { skill: Skill; dc: number };
   failText?: string;
   hint?: string;                // what kind of free-text request finds this lead (never shown)
+  subpoena?: boolean;           // records subpoenaed from someone outside the case: they go sealed to the court first (D43)
 }
 
 export type MotionEffect =
@@ -117,7 +118,7 @@ export interface CaseFile {
   prosecutor: { name: string; style: string; portraitSeed: number };
   judge: { name: string; temperament: string; portraitSeed: number };
   fee: { appointed: boolean; retainer: number; bonusFull: number; bonusPartial: number };
-  blocks: number;               // discovery time blocks before trial
+  blocks: number;               // discovery time blocks; unused since D42
   difficulty: 1 | 2 | 3;
 }
 
@@ -198,6 +199,7 @@ export interface CaseProgress {
   promiseResults?: ClaimCheck[];
   openingPromises?: { claim: string; contradicts: boolean }[]; // opening claims the evidence must later back up
   investigations?: Investigation[];
+  sealed?: string[];            // lead ids whose subpoenaed records wait at the court for release (D43)
   result?: { outcome: "plea" | "acquittal" | "lesser" | "hung" | "guilty"; text: string; fee: number; rep: number };
 }
 
@@ -252,6 +254,7 @@ export interface Investigation {
   outcome: "lead" | "person" | "none" | "refused";
   findings: string[];           // fact ids found
   contact?: string;             // character id uncovered
+  sealed?: string;              // lead id: records subpoenaed, now sealed at the court (D43)
   blocks: number;
   money: number;
   at: number;

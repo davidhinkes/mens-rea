@@ -52,6 +52,7 @@ function check(cf: CaseFile): string[] {
     for (const [field, ok, what] of SHAPES[k]) need(ok(x[field]), `${k}[${i}]${str(x.id) ? ` (${x.id})` : ""}: ${field} must be ${what}.`);
   });
   for (const f of cf.facts) if (isObj(f) && f.unlock !== undefined && !isObj(f.unlock)) errs.push(`Fact ${f.id}: unlock must be an object.`);
+  for (const l of cf.leads) if (isObj(l) && l.subpoena !== undefined && typeof l.subpoena !== "boolean") errs.push(`Lead ${l.id}: subpoena must be true or false.`);
   if (errs.length) return errs;
   // Each motion effect by its kind: a missing amount would make case strength NaN (L36, #9).
   cf.motions.forEach((m, i) => m.effects.forEach((e, j) => {
