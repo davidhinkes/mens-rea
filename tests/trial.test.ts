@@ -259,7 +259,7 @@ describe("D44: you review what comes back and decide what to list", () => {
   it("records that hurt the client can be released, stay out unless listed, and hurt if listed (L4)", async () => {
     const { g, vance, career, pr } = await setup2();
     g.followLead(vance, pr, career, "incidents");
-    expect(g.releaseRecords(vance, pr, "incidents", 4).found.map((f) => f.id)).toEqual(["f_prior_warning"]);
+    expect(g.releaseRecords(vance, pr, career, "incidents", 4, () => 0.999).found.map((f) => f.id)).toEqual(["f_prior_warning"]);
     expect(g.exhibitCandidates(vance, pr).map((f) => f.id)).toContain("f_prior_warning");
     expect(g.trialRecord(vance, pr).inEvidence.map((b) => b.id)).not.toContain("f_prior_warning");
     const before = pr.strengthShift;
@@ -272,7 +272,7 @@ describe("D44: you review what comes back and decide what to list", () => {
   it("a custodian's declaration that the footage doesn't exist is itself a record you can use", async () => {
     const { g, vance, career, pr } = await setup2();
     g.followLead(vance, pr, career, "footage");
-    const r = g.releaseRecords(vance, pr, "footage", 4);
+    const r = g.releaseRecords(vance, pr, career, "footage", 4, () => 0.999);
     expect(r.found.map((f) => f.id)).toEqual(["f_no_footage"]);
     const before = pr.strengthShift;
     g.fileWitnessList(vance, pr, [], ["f_no_footage"]);

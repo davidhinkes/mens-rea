@@ -191,7 +191,7 @@ const BAR_FOR: Record<ArgumentKind, string> = {
   direct: "Did open questions let the witness tell the jury something that helps the defense, in a way the jury can follow and believe?",
   closing: "Does it tie the evidence the jury heard to reasonable doubt (or to the lesser charge) in a way a jury could follow and accept? The burden is on the People (CALCRIM 220): the defense doesn't have to disprove or explain away all their evidence. One solid, evidence-backed reason to doubt an element clears the bar, if it acknowledges the People's strongest evidence rather than pretending it isn't there. Naming that evidence and giving one fair reason to discount it is enough; a full rebuttal is not required.",
   advice: "Would the client understand the advice and why it's in their interest?",
-  release: "Would a fair judge release these subpoenaed records to the defense (PC 1326)? What matters: a plausible, specific reason the records could help the defense on a real issue in this case, not a fishing expedition. It need not prove what's in them. Plain words are fine: \"they'll show whether the camera worked that night, and that matters because the footage went missing\" clears the bar. If the People objected, weigh their ground against the defense's reason: a sound objection beats a vague reason, but a specific, relevant reason survives it.",
+  release: "Would a fair judge release these subpoenaed records to the defense (PC 1326)? What matters: a plausible, specific reason the records could help the defense on a real issue in this case, not a fishing expedition. It need not prove what's in them. Plain words are fine: \"they'll show whether the camera worked that night, and that matters because the footage went missing\" clears the bar. The judge reads it in chambers, knowing the case's public facts: a terse request is fine when it's obvious why the records matter here (\"subpoena the store's camera maintenance log\" in a case where the store says the camera was broken). Score 1 only for requests with no plausible connection to any issue, or that are plainly abusive.",
   exhibit: "Would a fair judge admit this record? What matters: it helps prove a disputed point (say what), and there's a lawful way in. A business record comes in on its custodian's sworn affidavit (EC 1271, 1561, 1562); evidence that the alleged victim was violent can be offered to show he was the aggressor here (EC 1103); the court may still keep it out if it's more prejudicial or distracting than useful (EC 352). Plain words are fine: \"it's his employer's own file, and it shows he roughs people up, which is what happened here\" clears the bar.",
 };
 
@@ -369,22 +369,6 @@ Write the prosecutor's response (${cf.prosecutor.name}: ${cf.prosecutor.style}) 
 Reply with only JSON: {"prosecutor": string, "judge": string}`;
   try { return await agent.json<{ prosecutor: string; judge: string }>(prompt, { tier: TIER.narration, mock: { role: "ruling" } }); }
   catch { return { prosecutor: "The People oppose.", judge: granted ? "Granted." : "Denied." }; }
-}
-
-/**
- * The People's response to a defense request to release subpoenaed records (D44). They object
- * only on a real ground; the judge's decision is the scorer's and the engine's, never this call's.
- */
-export async function releaseObjection(agent: Agent, cf: CaseFile, records: string, request: string): Promise<{ objects: boolean; ground: string; argument: string }> {
-  const prompt = `Mens Rea, a California legal drama. ${WORLD}
-${cf.title}. The defense subpoenaed records from someone outside the case (PC 1326): ${records}. The records are sealed at the court; nobody has seen them.
-The defense asks the judge to release them, saying: """${request.slice(0, 1500)}"""
-You are ${cf.prosecutor.name}, for the People (${cf.prosecutor.style}). Decide whether to object, as a real prosecutor would. Object when there's a real ground: the request is vague or a fishing expedition, it's overbroad, it intrudes on someone's privacy (medical, personnel or financial records), or the records can't matter to any issue in the case. If the request is specific and plainly relevant, a good prosecutor submits and doesn't waste the court's time. Never invent what's in the records or any new evidence.
-Reply with only JSON: {"objects": boolean, "ground": string (2-4 words, or "" if no objection), "argument": string (1-2 sentences in character, or "")}`;
-  try {
-    const r = await agent.json<{ objects: boolean; ground: string; argument: string }>(prompt, { tier: TIER.narration, mock: { role: "release-objection" } });
-    return { objects: !!r.objects, ground: String(r.ground ?? ""), argument: String(r.argument ?? "") };
-  } catch { return { objects: false, ground: "", argument: "" }; }
 }
 
 export async function speak(agent: Agent, prompt: string, fallback: string, onText?: (t: string) => void) {

@@ -1,6 +1,6 @@
 // Pure game logic. The UI and the harness call these; nothing here talks to a model.
 import { check, defaultRng, type Rng } from "./dice";
-import { RELEASE_BAR,
+import { RELEASE_BAR, RELEASE_TRIES,
   ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, HARM_IN_COURT, IMPEACH_DC,
   MAX_DEFENSE_WITNESSES, MAX_OBJECTIONS, MIN_WINNING_SCORE, SCORE_MOD,
   MAX_EXHIBITS,
@@ -348,17 +348,26 @@ export function sealedLeads(cf: CaseFile, pr: CaseProgress) {
 }
 
 /**
- * Ask the judge to release subpoenaed records (PC 1326). The request clears the bar or it
- * doesn't: no die, and the lawyer may ask again with a better reason (D43).
+ * The judge reviews a request to release subpoenaed records in chambers (PC 1326; D45): the
+ * People aren't heard. One roll of the player's, at a motion's odds against a low bar, so most
+ * fair requests go through and a baseless one can't. One renewed request is allowed if denied.
  */
-export function releaseRecords(cf: CaseFile, pr: CaseProgress, leadId: string, score: number): { released: boolean; found: Fact[]; error?: string } {
+export function releaseRecords(cf: CaseFile, pr: CaseProgress, career: Career, leadId: string, score: number, rng: Rng = defaultRng): { released: boolean; found: Fact[]; dice?: DiceResult; error?: string } {
   const lead = cf.leads.find((l) => l.id === leadId);
   if (!lead || !(pr.sealed ?? []).includes(leadId)) return { released: false, found: [], error: "Those records aren't waiting at the court." };
-  if (score < RELEASE_BAR) return { released: false, found: [] };
+  const tries = (pr.releaseTries ??= {});
+  if ((tries[leadId] ?? 0) >= RELEASE_TRIES) return { released: false, found: [], error: "The judge has ruled on these records and won't revisit it." };
+  tries[leadId] = (tries[leadId] ?? 0) + 1;
+  const dice = check(`Release: ${lead.label}`, motionTarget(pr, career, RELEASE_BAR, score), [{ label: "Precedent", value: career.skills.precedent }], rng, score >= MIN_WINNING_SCORE);
+  pr.log.push(dice);
+  if (!dice.success) return { released: false, found: [], dice };
   pr.sealed = pr.sealed!.filter((id) => id !== leadId);
   const found = lead.reveals.filter((id) => findFact(cf, pr, id)).map((id) => cf.facts.find((f) => f.id === id)!);
-  return { released: true, found };
+  return { released: true, found, dice };
 }
+
+/** Can the lawyer still ask for these sealed records? (D45: one renewed request.) */
+export const canRequestRelease = (pr: CaseProgress, leadId: string) => (pr.releaseTries?.[leadId] ?? 0) < RELEASE_TRIES;
 
 // ---------- open investigation ----------
 
