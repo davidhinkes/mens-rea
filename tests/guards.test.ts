@@ -348,3 +348,51 @@ describe("L38: the career and the open case are saved together (#7)", () => {
     expect(gameSave(career, newProgress(vance, career)).progress).toBeNull();
   });
 });
+
+describe("L39: released records can be found and reviewed", () => {
+  const setup = async () => {
+    const g = await import("../src/engine/game");
+    const career = g.newCareer("T", "local_kid"); career.money = 5000;
+    const pr = g.newProgress(vance, career);
+    return { g, career, pr };
+  };
+  it("a release files a records document with everything the records show, even facts already known", async () => {
+    const { g, career, pr } = await setup();
+    g.followLead(vance, pr, career, "maintenance");
+    pr.foundFacts.push("f_camera_log");                 // already known some other way
+    const r = g.releaseRecords(vance, pr, career, "maintenance", 4, () => 0.999);
+    expect(r.released).toBe(true);
+    expect(r.found).toEqual([]);                         // nothing new...
+    const docs = g.releasedRecords(vance, pr);
+    expect(docs).toHaveLength(1);                        // ...but the records are still there to read
+    expect(docs[0].title).toBe("Released records: Store's camera maintenance log");
+    expect(docs[0].body).toContain(vance.facts.find((f) => f.id === "f_camera_log")!.text);
+  });
+  it("a denied request files nothing", async () => {
+    const { g, career, pr } = await setup();
+    g.followLead(vance, pr, career, "maintenance");
+    g.releaseRecords(vance, pr, career, "maintenance", 1, () => 0.999);
+    expect(g.releasedRecords(vance, pr)).toEqual([]);
+  });
+  it("older saves get the missing records document once", async () => {
+    const { g, career, pr } = await setup();
+    g.followLead(vance, pr, career, "maintenance");
+    pr.sealed = []; pr.foundFacts.push("f_camera_log");   // released before L39: no document
+    expect(g.fileMissingRecords(vance, pr)).toBe(1);
+    expect(g.fileMissingRecords(vance, pr)).toBe(0);
+  });
+  it("the investigator is told which records the lawyer has and which are sealed", async () => {
+    const { g, career, pr } = await setup();
+    const { investigate } = await import("../src/harness/director");
+    g.followLead(vance, pr, career, "maintenance");
+    g.releaseRecords(vance, pr, career, "maintenance", 4, () => 0.999);
+    g.followLead(vance, pr, career, "footage");
+    let prompt = "";
+    const spy = { json: async (p: string) => { prompt = p; return { kind: "none", plausible: false, narration: "x" }; } } as never;
+    await investigate(spy, vance, pr, career, "Let me watch the footage again");
+    expect(prompt).toContain("RECORDS THE LAWYER ALREADY HAS");
+    expect(prompt).toContain("Released records: Store's camera maintenance log");
+    expect(prompt).toContain("STILL SEALED AT THE COURT");
+    expect(prompt).toContain("Subpoena the store's surveillance footage");
+  });
+});

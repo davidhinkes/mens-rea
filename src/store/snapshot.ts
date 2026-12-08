@@ -1,7 +1,7 @@
 // One save for the whole game (L38, #7): the career, its client board and the active case's
 // progress go in a single "game" document, so they always move together. Older saves kept the
 // career and each case's progress in separate documents; `restoreGame` still reads those.
-import { admitExhibits, newProgress } from "../engine/game";
+import { admitExhibits, fileMissingRecords, newProgress } from "../engine/game";
 import { type Career, type CaseFile, type CaseProgress } from "../engine/types";
 import { validateCase } from "../engine/validate";
 import { type Store } from "./store";
@@ -45,6 +45,6 @@ export async function restoreGame(store: Store, cases: Record<string, CaseFile>)
   const active = career.activeCaseId && cases[career.activeCaseId];
   if (!active) { career.activeCaseId = undefined; pr = null; }
   else if (!pr || pr.caseId !== active.id) pr = newProgress(active, career);
-  else admitExhibits(pr, active); // saves from before D44: listed exhibits waiting for an offer hearing
+  else { admitExhibits(pr, active); fileMissingRecords(active, pr); } // older saves (D44, L39)
   return { career, pr };
 }

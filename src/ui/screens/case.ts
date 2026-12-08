@@ -1,8 +1,9 @@
 // The case screen frame (header, tabs) and the intake and discovery phases.
-import { addDoc, applyInvestigation, caseStrength, knownCharacters, releaseRecords, sealedLeads, setPhase } from "../../engine/game";
+import { addDoc, applyInvestigation, canRequestRelease, recordsBody, releasedRecords, releasedTitle, caseStrength, knownCharacters, releaseRecords, sealedLeads, setPhase } from "../../engine/game";
 import { PHASES, type CaseProgress } from "../../engine/types";
-import { evaluate, investigate, releaseObjection } from "../../harness/director";
-import { type Review } from "../../engine/types";
+import { evaluate, investigate } from "../../harness/director";
+import { MIN_WINNING_SCORE } from "../../engine/rules";
+import { type Lead, type Review } from "../../engine/types";
 import { composer, commentaryPanel, critiqueText } from "../argue";
 import { h, portrait, showDice, toast } from "../kit";
 import { rerender, go, agent, career, pr, cf, client, attitudeWord, dollars, agentErrorText } from "../state";
@@ -76,49 +77,67 @@ export function discoveryView() {
       h("p", { class: "small", style: { margin: 0 } }, "The police report, the evidence list and the prosecution's witnesses. Everything else, you have to dig up."),
       h("button", { class: "ghost small", style: { marginTop: "10px", color: "#5c4826", borderColor: "#8a7244" }, onclick: openDocs }, "Read the packet")),
     h("div", { class: "section-title" }, "Investigate"),
-    h("p", { class: "muted small" }, "Say what you want done, in your own words: talk to someone, track a person down, subpoena records, visit the scene. Take as long as you like. Some work costs money."),
+    h("p", { class: "muted small" }, "Say what you want done, in your own words: talk to someone, track a person down, subpoena records, visit the scene. For a subpoena, say what records and why the defense needs them: the judge reads that before releasing them. Take as long as you like. Some work costs money."),
     investigateBox(),
+    recordsView(),
     sealedView(),
     h("div", { class: "section-title" }, "Your contacts"), people,
     log.length ? h("div", null, h("div", { class: "section-title" }, "Investigation log"), h("div", { class: "stack" }, log)) : null,
     next("Close discovery and go to motions", "motions"));
 }
 
-/** Subpoenaed records waiting at the court: ask the judge to release them (D43, PC 1326). */
+/**
+ * The judge reviews a request to release subpoenaed records, in chambers (D45): the request that
+ * went with the subpoena, or a renewed one. Scored, then one roll; dice before findings (L3).
+ */
+async function judgeRelease(lead: Lead, text: string, out: HTMLElement) {
+  const c = cf(), p = pr!;
+  out.replaceChildren(h("p", { class: "thinking" }, `${c.judge.name} reviews your request in chambers`));
+  const sc = await evaluate(agent, c, p, "release", `A defense subpoena duces tecum (PC 1326) for records held by someone outside the case: ${lead.label}. The records have arrived sealed. The judge reviews the defense's request privately, in chambers, before anyone sees them; the People aren't heard. The request below is what the defense wrote with the subpoena (or a renewed request).`, text);
+  const r = releaseRecords(c, p, career!, lead.id, sc.score);
+  if (r.error || !r.dice) { out.replaceChildren(h("p", { class: "muted" }, r.error ?? "")); return; }
+  const again = !r.released && canRequestRelease(p, lead.id);
+  const review: Review = { ...sc, effectNote: r.released ? "Released: the records are yours."
+    : sc.score < MIN_WINNING_SCORE ? `Too weak to win, whatever the die says.${again ? " You can renew the request once, with a better reason." : ""}`
+    : `Denied on the roll.${again ? " You can renew the request once." : ""}` };
+  addDoc(p, "note", `Request to release subpoenaed records: ${lead.label}`, `${text}\n\nReviewed in chambers. ${r.released ? "RELEASED" : "DENIED"}\n\n— Commentary —\n${critiqueText(sc)}`);
+  save();
+  await showDice(r.dice, r.released ? `${c.judge.name} releases the records.` : "The records stay sealed.");
+  out.replaceChildren(
+    h("p", { class: `line system ${r.released ? "good" : "bad"}` }, r.released
+      ? `${c.judge.name} releases the records to the defense.`
+      : `${c.judge.name} won't release the records. They stay sealed.`),
+    ...(r.released ? [h("div", { class: "paper" }, h("b", null, releasedTitle(lead)), h("div", { class: "typed", style: { whiteSpace: "pre-wrap" } }, recordsBody(c, lead)))] : []),
+    ...(r.released ? [h("p", { class: "muted small" }, "They're filed under Released records here and in Documents. Use them only if you choose; the People only see what you put on your exhibit list.")] : []),
+    commentaryPanel(review, "release"),
+    h("button", { class: "wide", onclick: () => { rerender(); } }, "Back to discovery"));
+  for (const f of r.found) toast(`New finding: ${f.text}`, 5000);
+}
+
+/** Records the judge released, to reread any time (L39). */
+function recordsView() {
+  const docs = releasedRecords(cf(), pr!);
+  if (!docs.length) return null;
+  return h("div", null,
+    h("div", { class: "section-title" }, "Released records"),
+    h("div", { class: "stack" }, docs.map((d) => h("details", { class: "paper" },
+      h("summary", null, h("b", null, d.title)),
+      h("div", { class: "typed", style: { whiteSpace: "pre-wrap" } }, d.body)))));
+}
+
+/** Records the judge wouldn't release: one renewed request (D45). */
 function sealedView() {
   const c = cf(), p = pr!;
   const waiting = sealedLeads(c, p);
   if (!waiting.length) return null;
   return h("div", null,
     h("div", { class: "section-title" }, "Sealed at the court"),
-    h("p", { class: "muted small" }, "Records you subpoena go to the court, not to you. Tell the judge why the defense needs them: a real reason they could help on an issue in this case, in plain words. The People may object. If the judge isn't persuaded, they stay sealed and you can ask again. Released records come into evidence at trial once you list them."),
+    h("p", { class: "muted small" }, "Records the judge wouldn't release. You can renew the request once, in chambers: say more specifically how they could help on a real issue in this case."),
     h("div", { class: "stack" }, waiting.map((lead) => h("div", { class: "frame stack" },
       h("h3", { style: { margin: 0 } }, lead.label),
-      composer("Why does the defense need these records?", "Ask the judge to release them", async (text, out) => {
-        out.replaceChildren(h("p", { class: "thinking" }, `${c.prosecutor.name} reads your request`));
-        // The People may object to the release (D44); the judge weighs it with the defense's reason.
-        const obj = await releaseObjection(agent, c, lead.label, text);
-        const objLine = obj.objects
-          ? h("p", { class: "line" }, h("b", null, `${c.prosecutor.name}: `), `Objection, Your Honor. ${obj.ground}. `, obj.argument)
-          : h("p", { class: "line system" }, `${c.prosecutor.name} doesn't object.`);
-        out.replaceChildren(objLine, h("p", { class: "thinking" }, `${c.judge.name} considers the request`));
-        const sc = await evaluate(agent, c, p, "release", `A defense request that the court release records produced under a subpoena duces tecum (PC 1326): ${lead.label}. The judge hasn't seen what's in them yet, and neither has the lawyer. ${obj.objects ? `The People object (${obj.ground}): ${obj.argument}` : "The People don't object."}`, text);
-        const r = releaseRecords(c, p, lead.id, sc.score);
-        if (r.error) { out.replaceChildren(h("p", { class: "muted" }, r.error)); return; }
-        const review: Review = { ...sc, effectNote: r.released ? "Released: the records are yours." : "Denied for now: the records stay sealed. You can ask again with a better reason." };
-        addDoc(p, "note", `Request to release subpoenaed records: ${lead.label}`, `${text}\n\n${obj.objects ? `${c.prosecutor.name} (objection: ${obj.ground}): ${obj.argument}` : "The People did not object."}\n\n${r.released ? "RELEASED" : "DENIED"}\n\n— Commentary —\n${critiqueText(sc)}`);
-        save();
-        out.replaceChildren(objLine,
-          h("p", { class: `line system ${r.released ? "good" : "bad"}` }, r.released
-            ? `${c.judge.name} releases the records to the defense.`
-            : `${c.judge.name} isn't persuaded the defense has shown a real need. The records stay sealed.`),
-          ...(r.released && !r.found.length ? [h("div", { class: "margin" }, "You read the records. Nothing in them matters to this case.")] : []),
-          ...r.found.map((f) => h("div", { class: "margin" }, `${f.helpsDefense ? "In the records" : "In the records (hurts your client)"}: ${f.text}`)),
-          ...(r.released ? [h("p", { class: "muted small" }, "They're yours to review. Use them only if you choose: list them as exhibits before trial, or leave them in your file. The People only see what you list.")] : []),
-          commentaryPanel(review, "release"),
-          h("button", { class: "wide", onclick: () => { rerender(); } }, "Back to discovery"));
-        for (const f of r.found) toast(`New finding: ${f.text}`, 5000);
-      })))));
+      canRequestRelease(p, lead.id)
+        ? composer("Why does the defense need these records?", "Renew the request", (text, out) => judgeRelease(lead, text, out))
+        : h("p", { class: "muted small" }, "The judge has ruled and won't revisit it.")))));
 }
 
 export function investigateBox() {
@@ -138,8 +157,10 @@ export function investigateBox() {
       save();
       if (r.dice) await showDice(r.dice, r.dice.success ? undefined : "It comes to nothing.");
       for (const f of r.found) toast(`New finding: ${f.text}`, 5000);
-      if (r.inv.sealed) toast("The records went sealed to the court.");
       if (r.inv.contact) toast(`New contact: ${c.characters.find((x) => x.id === r.inv.contact)?.name}`);
+      const lead = r.inv.sealed && c.leads.find((l) => l.id === r.inv.sealed);
+      // The subpoena's records arrive sealed; the request to release them went with it (D45).
+      if (lead) { out.replaceChildren(h("p", { class: "line system" }, r.inv.narration)); await judgeRelease(lead, ask, out); return; }
       rerender();
     } catch (e) {
       out.replaceChildren(h("p", { class: "muted" }, agentErrorText(e)));

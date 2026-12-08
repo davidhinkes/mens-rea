@@ -49,6 +49,7 @@ the rule a reviewer would need to catch it next time.
 | L36 | A motion effect without an amount made case strength NaN (#9) | tests |
 | L37 | Leaving during deliberation could roll two verdicts (#8) | test + playthrough check |
 | L38 | A failed save could drop a case off the board (#7) | tests |
+| L39 | Released records had nowhere to be reviewed | tests + playthrough check |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -556,3 +557,25 @@ could succeed without the other.
 an open case with no saved progress reopens as it was when taken. Tests: `tests/guards.test.ts`
 "L38". Checked in a browser against a fake save server that fails the write after "Take the
 case". Rule: state that must agree is saved in one write.
+
+## L39. Released records had nowhere to be reviewed (Dec 2026)
+
+**What happened.** David subpoenaed the gate camera footage in a generated case, gave his
+reason, and the judge released it, but he found nothing to review. Then he asked his
+investigator to review the footage four times; each time it refused, saying the video was still
+sealed, and once suggested a Pitchess motion (which is only for officers' personnel files).
+
+**Cause.** Three things. The release only showed facts new to the player, once, as a line on the
+screen; nothing kept the records as something to reread. The investigator's prompt didn't say
+which records had been released, so it treated "review the footage" as a fresh request for sealed
+material. And the generator wrote the footage's fact as a witness's admission ("Lim admits the
+frame shows..."), so it didn't read as a record.
+
+**Guard.** A release files a "Released records: ..." document with everything the records show,
+even facts already known (`recordsBody`), shown in a Released records section of discovery and in
+Documents. The investigator is told which records the lawyer has and which are still sealed, and
+answers a request to review released records by restating what they show. The generator writes
+records facts in the record's own terms. Older saves get the missing document on load
+(`fileMissingRecords`). Tests: `tests/guards.test.ts` "L39"; the playthrough checks the section.
+Checked live against David's own save. Rule: anything the player gets should stay somewhere they
+can find it, and every agent that might be asked about it should know it exists.
