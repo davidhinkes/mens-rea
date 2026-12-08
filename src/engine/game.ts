@@ -719,7 +719,12 @@ export function verdictDC(cf: CaseFile, pr: CaseProgress) {
   return 4 + Math.round(caseStrength(cf, pr) / 5);
 }
 
-export function rollVerdict(cf: CaseFile, pr: CaseProgress, career: Career, rng: Rng = defaultRng): { dice: DiceResult; result: NonNullable<CaseProgress["result"]> } {
+/**
+ * The jury's one roll. Once a case has a result, later calls return it with no dice and roll
+ * nothing: the verdict is committed once, however many times deliberation is started (L37, #8).
+ */
+export function rollVerdict(cf: CaseFile, pr: CaseProgress, career: Career, rng: Rng = defaultRng): { dice: DiceResult | null; result: NonNullable<CaseProgress["result"]> } {
+  if (pr.result) return { dice: null, result: pr.result };
   const dc = verdictDC(cf, pr);
   const dice = check("The jury", dc, [
     { label: "Closing argument", value: pr.closingMod },

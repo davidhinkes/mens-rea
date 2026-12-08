@@ -5,7 +5,7 @@ import { type CaseFile } from "../../engine/types";
 import { AgentError } from "../../harness/agent";
 import { generateCase } from "../../harness/director";
 import { h, portrait, toast } from "../kit";
-import { rerender, go, setPr, setGenStatus, vance, agent, store, career, cases, screen, genStatus, saveCareer, client, dollars, agentErrorText } from "../state";
+import { rerender, go, setPr, setGenStatus, vance, agent, store, career, cases, screen, genStatus, saveGame, client, dollars, agentErrorText } from "../state";
 import { save } from "../flow";
 
 export function topbar() {
@@ -76,7 +76,7 @@ export async function checkMail() {
     cases[nc.id] = nc;
     await store.set(`case-${nc.id}`, nc);
     career.board.push(nc.id);
-    saveCareer();
+    saveGame();
     toast(`New client: ${client(nc).name}`);
   } catch (e) {
     toast(e instanceof AgentError ? agentErrorText(e) : "The case that came in was a mess. Try again.", 4000);

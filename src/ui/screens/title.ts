@@ -5,7 +5,7 @@ import { SKILLS, type BackstoryId } from "../../engine/types";
 import { ServerStore, setPlayerId, validPlayerId } from "../../store/store";
 import { ApiAgent, apiHeaders, setAccessCode } from "../../harness/api";
 import { h, toast } from "../kit";
-import { rerender, go, setCareer, setPr, vance, agent, store, career, pr, saveCareer, setStore } from "../state";
+import { rerender, go, setCareer, setPr, vance, agent, store, career, pr, saveGame, setStore } from "../state";
 import { loadSave } from "../flow";
 
 export function titleScreen() {
@@ -93,7 +93,7 @@ export function createScreen() {
     setCareer(fresh);
     setPr(null);
     await store.set(`case-${vance.id}`, vance);
-    saveCareer();
+    saveGame();
     go("office");
   };
   return h("div", { class: "stack" },

@@ -4,7 +4,7 @@ import { EXHIBIT_BAR, MAX_DEFENSE_WITNESSES, MAX_EXHIBITS, MIN_WINNING_SCORE } f
 import { type Review, type CaseFile, type Fact } from "../../engine/types";
 import { evaluate, narrateRuling, promisesKept } from "../../harness/director";
 import { h, portrait, showDice, toast } from "../kit";
-import { rerender, go, setPr, agent, career, pr, cf, dollars } from "../state";
+import { rerender, go, setPr, agent, career, pr, cf, cases, dollars } from "../state";
 import { save } from "../flow";
 import { outcomeLabel } from "./office";
 import { assessBlock, composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
@@ -119,17 +119,29 @@ export function trialView() {
     }));
 }
 
+/** Deliberations under way, by case: starting one again joins it instead of rolling twice (L37). */
+const deliberations = new Map<string, Promise<void>>();
+
 /** The jury deliberates and returns: one roll of the player's. */
-async function deliberate(out: HTMLElement) {
-  const c = cf(), p = pr!;
-  if (p.result) { rerender(); return; } // already decided
+function deliberate(out: HTMLElement) {
+  const p = pr!;
   out.replaceChildren(h("p", { class: "thinking" }, "The jury retires to deliberate"));
+  let run = deliberations.get(p.caseId);
+  if (!run) {
+    run = juryOut(p).finally(() => deliberations.delete(p.caseId));
+    deliberations.set(p.caseId, run);
+  }
+  return run.then(() => { rerender(); window.scrollTo(0, 0); });
+}
+
+async function juryOut(p: NonNullable<typeof pr>) {
+  if (p.result) return; // already decided
   await new Promise((r) => setTimeout(r, 1200));
-  const { dice, result } = rollVerdict(c, p, career!);
+  const { dice, result } = rollVerdict(cases[p.caseId], p, career!);
+  if (!dice) return; // decided while the jury was out
   addDoc(p, "verdict", "Verdict", result.text);
-  save(); // the verdict and its document together
+  if (pr === p) save(); // the verdict and its document together
   await showDice(dice, `The jury returns: ${outcomeLabel(result.outcome).toLowerCase()}.`);
-  rerender(); window.scrollTo(0, 0);
 }
 
 /** Pick and file the defense witness list (PC 1054.3). */
