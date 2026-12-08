@@ -185,25 +185,25 @@ describe("D39: exhibits and the trial record", () => {
     expect(g.fileWitnessList(vance, pr, [], ["f_briggs_prior"])).toBeNull();
     expect(pr.exhibits).toEqual(["f_briggs_prior"]);
   });
-  it("a found fact stays out of the record until it comes in; an admitted exhibit helps the defense (L4)", async () => {
-    const { g, vance, career, pr } = await setup();
-    g.fileWitnessList(vance, pr, [], ["f_briggs_prior"]);
+  it("D44: a listed exhibit comes into evidence when the list is filed, and helps the defense (L4)", async () => {
+    const { g, vance, pr } = await setup();
     const ids = () => g.trialRecord(vance, pr).inEvidence.map((b) => b.id);
     expect(ids()).not.toContain("f_briggs_prior");
     const before = pr.strengthShift;
-    const d = g.offerExhibit(vance, pr, career, "f_briggs_prior", 4, () => 0.999);
-    expect(typeof d !== "string" && d.success).toBe(true);
+    g.fileWitnessList(vance, pr, [], ["f_briggs_prior"]);
     expect(ids()).toContain("f_briggs_prior");
+    expect(pr.exhibitRulings).toEqual({ f_briggs_prior: true });
     expect(pr.strengthShift).toBeLessThan(before); // weaker People's case
-    expect(g.offerExhibit(vance, pr, career, "f_briggs_prior", 4)).toMatch(/already ruled/);
-    expect(g.offerExhibit(vance, pr, career, "f_camera_log", 4)).toMatch(/exhibit list/);
+    const after = pr.strengthShift;
+    expect(g.admitExhibits(pr)).toEqual([]);         // once only
+    expect(pr.strengthShift).toBe(after);
+    expect(ids()).not.toContain("f_camera_log");     // found but not listed: stays out
   });
-  it("an excluded exhibit stays out and changes nothing", async () => {
-    const { g, vance, career, pr } = await setup();
-    g.fileWitnessList(vance, pr, [], ["f_camera_log"]);
+  it("D44: an exhibit excluded in an older save stays excluded", async () => {
+    const { g, vance, pr } = await setup();
+    pr.exhibits = ["f_camera_log"]; pr.exhibitRulings = { f_camera_log: false };
     const before = pr.strengthShift;
-    const d = g.offerExhibit(vance, pr, career, "f_camera_log", 3, () => 0);
-    expect(typeof d !== "string" && d.success).toBe(false);
+    expect(g.admitExhibits(pr)).toEqual([]);
     expect(pr.strengthShift).toBe(before);
     expect(g.trialRecord(vance, pr).notInEvidence.map((b) => b.id)).toContain("f_camera_log");
   });
@@ -237,14 +237,45 @@ describe("D40: exhibits on the stand", () => {
     const career = g.newCareer("T", "local_kid");
     const pr = g.newProgress(vance, career);
     pr.foundFacts = ["f_briggs_prior", "f_camera_log"];
+    pr.exhibitRulings = { f_camera_log: false }; // excluded in an older save
     g.fileWitnessList(vance, pr, [], ["f_camera_log", "f_briggs_prior"]);
     pr.suppressed.push(vance.evidence[0].id);
-    g.offerExhibit(vance, pr, career, "f_camera_log", 3, () => 0);       // excluded
-    g.offerExhibit(vance, pr, career, "f_briggs_prior", 5, () => 0.999); // admitted
     const ex = g.exhibitsInEvidence(vance, pr);
     expect(ex.map((x) => x.id)).not.toContain(vance.evidence[0].id);
     expect(ex.map((x) => x.id)).not.toContain("f_camera_log");
     expect(ex.find((x) => x.id === vance.evidence[1].id)?.label).toBe("People's Exhibit 2");
     expect(ex.find((x) => x.id === "f_briggs_prior")?.label).toBe("Defense Exhibit A");
+  });
+});
+
+describe("D44: you review what comes back and decide what to list", () => {
+  const setup2 = async () => {
+    const g = await import("../src/engine/game");
+    const vance = vanceJson as unknown as CaseFile;
+    const career = g.newCareer("T", "local_kid"); career.money = 5000;
+    const pr = g.newProgress(vance, career);
+    return { g, vance, career, pr };
+  };
+  it("records that hurt the client can be released, stay out unless listed, and hurt if listed (L4)", async () => {
+    const { g, vance, career, pr } = await setup2();
+    g.followLead(vance, pr, career, "incidents");
+    expect(g.releaseRecords(vance, pr, "incidents", 4).found.map((f) => f.id)).toEqual(["f_prior_warning"]);
+    expect(g.exhibitCandidates(vance, pr).map((f) => f.id)).toContain("f_prior_warning");
+    expect(g.trialRecord(vance, pr).inEvidence.map((b) => b.id)).not.toContain("f_prior_warning");
+    const before = pr.strengthShift;
+    expect(g.fileWitnessList(vance, pr, [], [])).toBeNull();          // not listed: the People never see it
+    expect(pr.strengthShift).toBe(before);
+    expect(g.fileWitnessList(vance, pr, [], ["f_prior_warning"])).toBeNull();
+    expect(pr.strengthShift).toBeGreaterThan(before);                 // listed: it hurts
+    expect(g.trialRecord(vance, pr).inEvidence.map((b) => b.id)).toContain("f_prior_warning");
+  });
+  it("a custodian's declaration that the footage doesn't exist is itself a record you can use", async () => {
+    const { g, vance, career, pr } = await setup2();
+    g.followLead(vance, pr, career, "footage");
+    const r = g.releaseRecords(vance, pr, "footage", 4);
+    expect(r.found.map((f) => f.id)).toEqual(["f_no_footage"]);
+    const before = pr.strengthShift;
+    g.fileWitnessList(vance, pr, [], ["f_no_footage"]);
+    expect(pr.strengthShift).toBeLessThan(before);
   });
 });

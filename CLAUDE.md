@@ -113,7 +113,7 @@ replay the real prompt and check `stop_reason` (L28).
   the People's cross brings out (`prosecutionCross`); agents only narrate it.
 - Trial record (D39): a closing argues only from `trialRecord` (People's evidence, testimony on
   the stand, admitted exhibits). Records found through leads are exhibits: listed with the
-  witness list, offered on the custodian's affidavit, ruled on one roll (`offerExhibit`). On the
+  witness list and in evidence once it's filed, on the custodian's affidavit (`admitExhibits`, D44). The People may object when the defense asks for sealed records (D44). On the
   stand, exhibits in evidence (`exhibitsInEvidence`) are shown to witness and jury (D40).
 - Scoring (D37): one question per kind of argument, does it clear the bar for its purpose; the
   rubric checks explain the score, never add up to it. Falling short costs half what clearing earns.

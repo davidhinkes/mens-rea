@@ -191,7 +191,7 @@ const BAR_FOR: Record<ArgumentKind, string> = {
   direct: "Did open questions let the witness tell the jury something that helps the defense, in a way the jury can follow and believe?",
   closing: "Does it tie the evidence the jury heard to reasonable doubt (or to the lesser charge) in a way a jury could follow and accept? The burden is on the People (CALCRIM 220): the defense doesn't have to disprove or explain away all their evidence. One solid, evidence-backed reason to doubt an element clears the bar, if it acknowledges the People's strongest evidence rather than pretending it isn't there. Naming that evidence and giving one fair reason to discount it is enough; a full rebuttal is not required.",
   advice: "Would the client understand the advice and why it's in their interest?",
-  release: "Would a fair judge release these subpoenaed records to the defense (PC 1326)? What matters: a plausible, specific reason the records could help the defense on a real issue in this case, not a fishing expedition. It need not prove what's in them. Plain words are fine: \"they'll show whether the camera worked that night, and that matters because the footage went missing\" clears the bar.",
+  release: "Would a fair judge release these subpoenaed records to the defense (PC 1326)? What matters: a plausible, specific reason the records could help the defense on a real issue in this case, not a fishing expedition. It need not prove what's in them. Plain words are fine: \"they'll show whether the camera worked that night, and that matters because the footage went missing\" clears the bar. If the People objected, weigh their ground against the defense's reason: a sound objection beats a vague reason, but a specific, relevant reason survives it.",
   exhibit: "Would a fair judge admit this record? What matters: it helps prove a disputed point (say what), and there's a lawful way in. A business record comes in on its custodian's sworn affidavit (EC 1271, 1561, 1562); evidence that the alleged victim was violent can be offered to show he was the aggressor here (EC 1103); the court may still keep it out if it's more prejudicial or distracting than useful (EC 352). Plain words are fine: \"it's his employer's own file, and it shows he roughs people up, which is what happened here\" clears the bar.",
 };
 
@@ -371,6 +371,22 @@ Reply with only JSON: {"prosecutor": string, "judge": string}`;
   catch { return { prosecutor: "The People oppose.", judge: granted ? "Granted." : "Denied." }; }
 }
 
+/**
+ * The People's response to a defense request to release subpoenaed records (D44). They object
+ * only on a real ground; the judge's decision is the scorer's and the engine's, never this call's.
+ */
+export async function releaseObjection(agent: Agent, cf: CaseFile, records: string, request: string): Promise<{ objects: boolean; ground: string; argument: string }> {
+  const prompt = `Mens Rea, a California legal drama. ${WORLD}
+${cf.title}. The defense subpoenaed records from someone outside the case (PC 1326): ${records}. The records are sealed at the court; nobody has seen them.
+The defense asks the judge to release them, saying: """${request.slice(0, 1500)}"""
+You are ${cf.prosecutor.name}, for the People (${cf.prosecutor.style}). Decide whether to object, as a real prosecutor would. Object when there's a real ground: the request is vague or a fishing expedition, it's overbroad, it intrudes on someone's privacy (medical, personnel or financial records), or the records can't matter to any issue in the case. If the request is specific and plainly relevant, a good prosecutor submits and doesn't waste the court's time. Never invent what's in the records or any new evidence.
+Reply with only JSON: {"objects": boolean, "ground": string (2-4 words, or "" if no objection), "argument": string (1-2 sentences in character, or "")}`;
+  try {
+    const r = await agent.json<{ objects: boolean; ground: string; argument: string }>(prompt, { tier: TIER.narration, mock: { role: "release-objection" } });
+    return { objects: !!r.objects, ground: String(r.ground ?? ""), argument: String(r.argument ?? "") };
+  } catch { return { objects: false, ground: "", argument: "" }; }
+}
+
 export async function speak(agent: Agent, prompt: string, fallback: string, onText?: (t: string) => void) {
   try { return (await agent.text(`Mens Rea, a California legal drama. ${WORLD}\n\n${prompt}\n\nReply with the words only, no preamble.`, { tier: TIER.narration, onText, mock: { role: "narration" } })).trim(); }
   catch { return fallback; }
@@ -417,7 +433,7 @@ Follow the EXACT JSON structure of the example below (same keys and types). Requ
 - 4-6 characters including the client (side "client"); at least one prosecution witness with "testifies": true; others "neutral" or "prosecution". Give every character a distinct personality and voice; real people with mixed motives. Some can be funny.
 - 3-5 evidence items with weights 5-25 summing to 55-90.
 - 7-10 facts. Each fact has a non-spoiling "topic". At least 4 facts help the defense and undercut evidence or support a motion; 1-2 facts hurt the client (helpsDefense false), e.g. a partial admission, creating a moral dilemma. Facts are known by characters (ids) or by leads ("lead:<lead id>"). Use unlock conditions: attitude thresholds (0-2), skill checks (dc 10-16, skills: precedent, rhetoric, suspicion, empathy, composure, memory, conscience, ambition), or "shown" ids.
-- 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu). A lead that gets records from a business, employer, hospital or agency outside the case by subpoena has "subpoena": true (the records go sealed to the court and the judge must release them, PC 1326); visiting a scene, canvassing or public records have no subpoena flag.
+- 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu). A lead that gets records from a business, employer, hospital or agency outside the case by subpoena has "subpoena": true (the records go sealed to the court and the judge must release them, PC 1326); visiting a scene, canvassing or public records have no subpoena flag. Not every subpoena should help: what comes back can be a helpful record, a custodian's sworn declaration that the records don't exist (itself a fact), or a record that hurts the client (helpsDefense false), which the lawyer is free not to use.
 - Mark characters who are NOT in the police report as "hidden": true with a "findHint" (what the lawyer would ask to find them). At least one useful witness should be hidden. Prosecution witnesses and the client are not hidden.
 - Give the client and every non-prosecution character a "weakness": the one point the prosecutor would attack if the defense calls them to testify (bias, a bad vantage point, a grudge, something they did wrong). One sentence. Facts the client knows that hurt them ("helpsDefense": false) also come out if the client testifies, which should make putting them on the stand a real dilemma.
 - 2-4 motions citing rule ids from the list above (real California procedure: PC 1538.5 suppression, Miranda, PC 995, Trombetta, in limine under EC 352/1101/1103, etc.), each with supportedBy fact ids and effects (suppress/strength/reduce_charge/jury). Only use reduce_charge if there is a lesserCharge.

@@ -279,6 +279,24 @@
         "ev_guard"
       ],
       "helpsDefense": true
+    },
+    {
+      "id": "f_no_footage",
+      "topic": "the missing footage",
+      "text": "Hollis Market's custodian of records swears that no aisle 4 footage from that night exists. The store keeps video for 30 days, but this footage was overwritten within a day, and no one preserved it.",
+      "knownBy": [
+        "lead:footage"
+      ],
+      "helpsDefense": true
+    },
+    {
+      "id": "f_prior_warning",
+      "topic": "Ruth's history at the store",
+      "text": "Hollis Market's incident log shows the night manager stopped Ruth in March for leaving without paying for cold medicine. She came back, paid, and no police were called.",
+      "knownBy": [
+        "lead:incidents"
+      ],
+      "helpsDefense": false
     }
   ],
   "leads": [
@@ -317,6 +335,28 @@
       },
       "failText": "Dockside Security won't say why he left. Nobody you call remembers him, or wants to.",
       "hint": "looking into the guard's background, employment history, prior complaints, or prior use of force",
+      "subpoena": true
+    },
+    {
+      "id": "footage",
+      "label": "Subpoena the store's surveillance footage",
+      "blocks": 1,
+      "money": 75,
+      "reveals": [
+        "f_no_footage"
+      ],
+      "hint": "asking for or subpoenaing the surveillance video itself, footage from aisle 4 or the exit",
+      "subpoena": true
+    },
+    {
+      "id": "incidents",
+      "label": "Subpoena the store's incident reports",
+      "blocks": 1,
+      "money": 75,
+      "reveals": [
+        "f_prior_warning"
+      ],
+      "hint": "the store's own incident reports or incident log, loss-prevention or shoplifting reports, earlier incidents at Hollis Market (the store's records, not the police report)",
       "subpoena": true
     }
   ],

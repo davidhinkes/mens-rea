@@ -3,7 +3,7 @@ import { check, defaultRng, type Rng } from "./dice";
 import { RELEASE_BAR,
   ADMIT_STRENGTH, BACKSTORIES, COURT_REVEAL_STRENGTH, HARM_IN_COURT, IMPEACH_DC,
   MAX_DEFENSE_WITNESSES, MAX_OBJECTIONS, MIN_WINNING_SCORE, SCORE_MOD,
-  MAX_EXHIBITS, EXHIBIT_BAR,
+  MAX_EXHIBITS,
 } from "./rules";
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
@@ -235,20 +235,29 @@ export function onTheRecord(pr: CaseProgress, factId: string, wasNew: boolean) {
  * sworn affidavit (EC 1561, 1562), without a live witness.
  */
 export function exhibitCandidates(cf: CaseFile, pr: CaseProgress): Fact[] {
+  // Helpful or not: the lawyer reviews what came back and decides what to list (D44).
   return pr.foundFacts.map((id) => cf.facts.find((f) => f.id === id)!)
-    .filter((f) => f && f.helpsDefense && f.knownBy.some((k) => k.startsWith("lead:")));
+    .filter((f) => f && f.knownBy.some((k) => k.startsWith("lead:")));
 }
 
-/** One offer of an exhibit, ruled on one roll of the player's: the same math as a motion (D27). */
-export function offerExhibit(cf: CaseFile, pr: CaseProgress, career: Career, factId: string, score: number, rng: Rng = defaultRng): DiceResult | string {
-  const f = cf.facts.find((x) => x.id === factId);
-  if (!f || !(pr.exhibits ?? []).includes(factId)) return "That isn't on your exhibit list.";
-  if ((pr.exhibitRulings ?? {})[factId] !== undefined) return "The court has already ruled on that exhibit.";
-  const dice = check(`Offer: ${exhibitTitle(f)}`, motionTarget(pr, career, EXHIBIT_BAR, score), [{ label: "Precedent", value: career.skills.precedent }], rng, score >= MIN_WINNING_SCORE);
-  pr.log.push(dice);
-  (pr.exhibitRulings ??= {})[factId] = dice.success;
-  if (dice.success) onTheRecord(pr, factId, false);
-  return dice;
+/**
+ * Listed exhibits come into evidence (D44): records released under subpoena or found in discovery
+ * are admitted on the custodian's affidavit, with no offer hearing. Idempotent, and an exhibit the
+ * court already excluded (an older save) stays excluded.
+ */
+export function admitExhibits(pr: CaseProgress, cf?: CaseFile): string[] {
+  const ruled = (pr.exhibitRulings ??= {});
+  const now = (pr.exhibits ?? []).filter((id) => ruled[id] === undefined);
+  for (const id of now) {
+    ruled[id] = true;
+    const f = cf?.facts.find((x) => x.id === id);
+    if (f && !f.helpsDefense) {
+      // A record that hurts the client, listed anyway: the jury sees it (L4: strength goes up).
+      const list = (pr.admitted ??= []);
+      if (!list.includes(id)) { list.push(id); pr.strengthShift += ADMIT_STRENGTH; }
+    } else onTheRecord(pr, id, false);
+  }
+  return now;
 }
 
 /**
@@ -638,6 +647,7 @@ export function fileWitnessList(cf: CaseFile, pr: CaseProgress, ids: string[], e
   pr.defenseWitnesses = list;
   pr.exhibits = ex;
   pr.testimony ??= {};
+  admitExhibits(pr, cf);
   return null;
 }
 

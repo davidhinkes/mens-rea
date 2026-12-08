@@ -1,13 +1,13 @@
 // Trial (witness list, opening, both cases, closing) and the verdict.
-import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, exhibitCandidates, exhibitTitle, offerExhibit, motionTarget, trialRecord, exhibitsInEvidence, BAR_WORDS } from "../../engine/game";
-import { EXHIBIT_BAR, MAX_DEFENSE_WITNESSES, MAX_EXHIBITS, MIN_WINNING_SCORE } from "../../engine/rules";
+import { addDoc, brokenPromises, caseStrength, closeCase, rollVerdict, scoreClosing, scoreOpening, startingStrength, eligibleDefenseWitnesses, fileWitnessList, needsSubpoena, nextPeoplesWitness, exhibitCandidates, exhibitTitle, trialRecord, exhibitsInEvidence } from "../../engine/game";
+import { MAX_DEFENSE_WITNESSES, MAX_EXHIBITS } from "../../engine/rules";
 import { type Review, type CaseFile, type Fact } from "../../engine/types";
-import { evaluate, narrateRuling, promisesKept } from "../../harness/director";
+import { evaluate, promisesKept } from "../../harness/director";
 import { h, portrait, showDice, toast } from "../kit";
 import { rerender, go, setPr, agent, career, pr, cf, cases, dollars } from "../state";
 import { save } from "../flow";
 import { outcomeLabel } from "./office";
-import { assessBlock, composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
+import { composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
 import { midSentence } from "../words";
 import { talk } from "../conversation";
 
@@ -183,7 +183,9 @@ export function witnessListView(after: () => void) {
       paint();
     };
     paint();
-    return h("div", { class: "item nopic" }, h("div", null, h("b", null, exhibitTitle(f)), h("div", { class: "small muted" }, f.text)), btn);
+    return h("div", { class: "item nopic" }, h("div", null, h("b", null, exhibitTitle(f)),
+      f.helpsDefense ? null : h("div", { class: "small tag bad" }, "Hurts your client: if you list it, the jury sees it."),
+      h("div", { class: "small muted" }, f.text)), btn);
   };
   fileBtn.onclick = () => {
     const err = fileWitnessList(c, p, [...picked], [...exPicked]);
@@ -192,7 +194,7 @@ export function witnessListView(after: () => void) {
     const exNames = [...exPicked].map((id) => exhibitTitle(c.facts.find((f) => f.id === id)!));
     addDoc(p, "file", "Defense witness and exhibit list", [
       names.length ? `The defense intends to call: ${names.join("; ")}.` : "The defense does not intend to call witnesses.",
-      exNames.length ? `The defense intends to offer: ${exNames.join("; ")}, each produced under subpoena with the custodian's affidavit (Evidence Code 1561).` : "",
+      exNames.length ? `Defense exhibits: ${exNames.join("; ")}, each produced with the custodian's affidavit (Evidence Code 1561) and received in evidence.` : "",
       "Served on the People under Penal Code 1054.3.",
     ].filter(Boolean).join("\n\n"));
     after(); save(); rerender(); window.scrollTo(0, 0);
@@ -206,60 +208,25 @@ export function witnessListView(after: () => void) {
     others.length ? h("p", { class: "muted small" }, `Not interviewed, so you can't call them: ${others.map((x) => x.name).join(", ")}.`) : null,
     h("div", { class: "section-title" }, "Exhibits"),
     h("p", null, cands.length
-      ? `Records you found in discovery. To show them to the jury you offer them at trial; a custodian's sworn affidavit lays the foundation, so no witness is needed (Evidence Code 1561, 1562). List up to ${MAX_EXHIBITS}: anything not listed now can't be offered.`
-      : "No records to offer. Findings from records (an employment file, a maintenance log, a scene inspection) can be offered as exhibits; what people know has to come from them on the stand."),
+      ? `Records you found or got released in discovery. Every record you list comes into evidence on its custodian's sworn affidavit, so no witness is needed (Evidence Code 1561, 1562). List up to ${MAX_EXHIBITS}: anything not listed now stays out, and stays in your file: the People only get what you list (Penal Code 1054.3).`
+      : "No records to list. Findings from records (an employment file, a maintenance log, a scene inspection) become exhibits; what people know has to come from them on the stand."),
     h("div", null, cands.map(exRow)),
     h("div", { class: "row" }, h("span", { class: "spacer" }), count),
     fileBtn);
 }
 
-/** Offer each listed exhibit: say why it comes in, the judge rules on one roll (D39). */
+/** The defense's exhibits: in evidence once listed (D44), shown to witnesses and argued in closing. */
 function exhibitsView() {
   const c = cf(), p = pr!;
   const ex = (p.exhibits ?? []).map((id) => c.facts.find((f) => f.id === id)!).filter(Boolean);
   if (!ex.length) return null;
   const ruled = p.exhibitRulings ?? {};
+  const labels = new Map(exhibitsInEvidence(c, p).map((x) => [x.id, x.label]));
   return h("div", { class: "stack", style: { marginTop: "18px" } },
     h("div", { class: "section-title" }, "defense exhibits"),
-    h("p", { class: "small" }, "Each record comes in on its custodian's sworn affidavit, with no witness (Evidence Code 1561, 1562). Tell the judge in plain words what it proves and why the law lets it in. One roll decides."),
-    ex.map((f) => ruled[f.id] !== undefined
-      ? h("div", { class: "paper" }, h("span", { class: "stamp inline" }, ruled[f.id] ? "ADMITTED" : "EXCLUDED"),
-          h("h3", null, ruled[f.id] ? `${exhibitsInEvidence(c, p).find((x) => x.id === f.id)?.label}: ${exhibitTitle(f)}` : exhibitTitle(f)), h("div", { class: "typed" }, f.text))
-      : h("div", { class: "frame stack" },
-          h("div", null, h("b", null, exhibitTitle(f)), h("div", { class: "small muted" }, f.text)),
-          composer("Why should the court admit it?", "Offer it", (text, out) => offerExhibitHearing(f, text, out)))));
-}
-
-async function offerExhibitHearing(f: Fact, text: string, out: HTMLElement) {
-  const c = cf(), p = pr!;
-  const title = exhibitTitle(f);
-  out.replaceChildren(h("p", { class: "thinking" }, `${c.judge.name} looks over the records`));
-  const sc = await evaluate(agent, c, p, "exhibit", `The defense offers into evidence: ${title}. What the records show: ${f.text}`, text);
-  const hearing = h("div", { class: "stack" });
-  out.replaceChildren(hearing);
-  const sc2 = await checkBluffs(sc, "exhibit", hearing);
-  const precedent = career!.skills.precedent;
-  const need = Math.max(2, Math.min(20, motionTarget(p, career!, EXHIBIT_BAR, sc2.score) - precedent));
-  const canWin = sc2.score >= MIN_WINNING_SCORE;
-  hearing.prepend(assessBlock(`Offer of ${title.toLowerCase()}`, BAR_WORDS[EXHIBIT_BAR], EXHIBIT_BAR, sc2.score, need, canWin,
-    "The law's demand for a relevant record that comes with its custodian's affidavit."));
-  sc2.effectNote = canWin ? `Your argument (${sc2.score}/5) against the legal bar (${EXHIBIT_BAR}/5): you needed ${need} or better on the d20.` : "Too weak to win, whatever the die says.";
-  const dice = offerExhibit(c, p, career!, f.id, sc2.score);
-  if (typeof dice === "string") { toast(dice); return; }
-  save();
-  const nar = narrateRuling(agent, c, { id: `exhibit_${f.id}`, name: `Offer of ${title.toLowerCase()}`, summary: `admit records showing: ${f.text}`, rule: "EC 1271 / 1561", difficulty: 0, supportedBy: [], effects: [] }, text, dice.success);
-  const wait = h("p", { class: "thinking" }, `${c.judge.name} rules`);
-  hearing.append(wait);
-  await new Promise((r) => setTimeout(r, 1400)); // a beat to read the numbers
-  await showDice(dice);
-  const n = await nar;
-  wait.remove();
-  const ruling = `${c.prosecutor.name}: ${n.prosecutor}\n\n${c.judge.name}: ${n.judge}\n\n${dice.success ? `ADMITTED as ${exhibitsInEvidence(c, p).find((x) => x.id === f.id)?.label ?? "a defense exhibit"}. The jury will see it. Put it in front of a witness with Show evidence, and argue from it in closing.` : "EXCLUDED. The jury won't see it, and you can't argue from it."}`;
-  addDoc(p, "file", `Exhibit ruling: ${title}`, `${text}\n\n${ruling}\n\n— Commentary —\n${critiqueText(sc2)}`);
-  save();
-  hearing.append(h("div", { class: "paper" }, h("span", { class: "stamp inline" }, dice.success ? "ADMITTED" : "EXCLUDED"), h("h3", null, "Ruling"), h("div", { class: "typed" }, ruling)),
-    commentaryPanel(sc2, "exhibit"),
-    h("button", { class: "small", onclick: () => rerender() }, "Back to the defense case"));
+    h("p", { class: "small" }, "Received in evidence on the custodian's sworn affidavit (Evidence Code 1561, 1562). Show them to a witness with Show evidence, and argue from them in closing."),
+    ex.map((f) => h("div", { class: "paper" }, h("span", { class: "stamp inline" }, ruled[f.id] === false ? "EXCLUDED" : "IN EVIDENCE"),
+      h("h3", null, labels.has(f.id) ? `${labels.get(f.id)}: ${exhibitTitle(f)}` : exhibitTitle(f)), h("div", { class: "typed" }, f.text))));
 }
 
 /** What the jury heard, and what's in the file but never came in (D39). */

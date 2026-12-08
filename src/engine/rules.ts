@@ -131,7 +131,6 @@ export const COURT_REVEAL_STRENGTH = 5;
 export const MAX_DEFENSE_WITNESSES = 3;
 export const MAX_EXHIBITS = 3;           // records the defense may list and offer (D39)
 export const RELEASE_BAR = 3;            // score a request must reach for the judge to release subpoenaed records (D43)
-export const EXHIBIT_BAR = 3;            // the law's demand for a relevant record with a custodian's affidavit
 export const ADMIT_STRENGTH = 3;          // a helpful finding put before the jury in testimony
 export const HARM_IN_COURT = 8;           // a damaging fact the People bring out on cross
 export const IMPEACH_DC = 12;
