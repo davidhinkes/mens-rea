@@ -16,6 +16,14 @@ const SHAPES: Record<string, [string, (x: unknown) => boolean, string][]> = {
   pleaTiers: [["minStrength", num, "a number"], ["terms", str, "terms"], ["rating", (x) => [0, 1, 2, 3].includes(x as number), "0, 1, 2 or 3"]],
 };
 
+/** The fields each kind of motion effect needs (L36). */
+const EFFECT_FIELDS: Record<string, [string, (x: unknown) => boolean, string][]> = {
+  suppress: [["evidenceId", str, "an evidence id"]],
+  strength: [["amount", num, "a number"]],
+  reduce_charge: [],
+  jury: [["amount", num, "a number"]],
+};
+
 /**
  * Validate a case file. Returns a list of problems; empty means playable. Never throws: a
  * malformed file (a generated one, say) gets errors the generator can repair (L35).
@@ -44,6 +52,14 @@ function check(cf: CaseFile): string[] {
     for (const [field, ok, what] of SHAPES[k]) need(ok(x[field]), `${k}[${i}]${str(x.id) ? ` (${x.id})` : ""}: ${field} must be ${what}.`);
   });
   for (const f of cf.facts) if (isObj(f) && f.unlock !== undefined && !isObj(f.unlock)) errs.push(`Fact ${f.id}: unlock must be an object.`);
+  if (errs.length) return errs;
+  // Each motion effect by its kind: a missing amount would make case strength NaN (L36, #9).
+  cf.motions.forEach((m, i) => m.effects.forEach((e, j) => {
+    const at = `motions[${i}] (${m.id}) effects[${j}]`;
+    const fields = EFFECT_FIELDS[e.kind as string];
+    if (!fields) { errs.push(`${at}: kind must be one of ${Object.keys(EFFECT_FIELDS).map((k) => `"${k}"`).join(", ")}.`); return; }
+    for (const [field, ok, what] of fields) need(ok((e as Record<string, unknown>)[field]), `${at} (${e.kind}): ${field} must be ${what}.`);
+  }));
   if (errs.length) return errs;
 
   const ids = new Set<string>();

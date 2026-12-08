@@ -123,8 +123,21 @@ async def main():
         if not await pg.locator("text=Your closing is in").count(): errs.append("L34: no deliberation screen after a reload")
         await pg.screenshot(path=f"{SHOTS}/13h-resumed.png", full_page=True)
         await pg.click("button:has-text('The jury retires to deliberate')")
+        # L37 (#8): leave for the office and come back before the jury returns, and press the
+        # button again. One deliberation, one jury roll, one Verdict document.
+        await pg.click("text=Office"); await pg.wait_for_timeout(200)
+        await pg.click("text=Back to the case"); await pg.wait_for_timeout(200)
+        if await pg.locator("button:has-text('The jury retires to deliberate')").count():
+            await pg.click("button:has-text('The jury retires to deliberate')")
         await pg.wait_for_selector(".dice-bg", timeout=10000)
         await dice()
+        await pg.wait_for_timeout(2000); await dice()  # a second roll would show here
+        saved = await pg.evaluate("""() => { const g = JSON.parse(localStorage.getItem('mens-rea:game') || 'null'); return g && g.progress; }""")
+        if not saved: errs.append("L37: no saved progress found")
+        else:
+            verdicts = [d for d in saved.get("docs", []) if d.get("kind") == "verdict"]
+            juries = [d for d in saved.get("log", []) if d.get("label") == "The jury"]
+            if len(verdicts) != 1 or len(juries) != 1: errs.append(f"L37: {len(juries)} jury rolls and {len(verdicts)} Verdict documents")
         await pg.screenshot(path=f"{SHOTS}/14-verdict.png", full_page=True)
         await pg.click("nav.tabs >> text=Documents"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f"{SHOTS}/15-docs.png")

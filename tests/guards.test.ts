@@ -217,3 +217,134 @@ describe("L35: the validator reports malformed cases instead of throwing (#4)", 
     expect(prompts[1]).toContain("leads[0] must be an object.");
   });
 });
+
+describe("L36: every motion effect is checked by its kind (#9)", () => {
+  const base = () => JSON.parse(JSON.stringify(vance));
+  const withEffect = (effect: unknown) => { const c = base(); c.motions[0].effects = [effect]; return c; };
+  it("a strength effect without an amount is an error naming the motion and effect", async () => {
+    const { validateCase } = await import("../src/engine/validate");
+    const c = withEffect({ kind: "strength" });
+    expect(validateCase(c)).toContain(`motions[0] (${c.motions[0].id}) effects[0] (strength): amount must be a number.`);
+  });
+  it("jury amounts must be finite, suppress needs evidence, unknown kinds are errors", async () => {
+    const { validateCase } = await import("../src/engine/validate");
+    expect(validateCase(withEffect({ kind: "jury", amount: Infinity })).join()).toContain("(jury): amount must be a number.");
+    expect(validateCase(withEffect({ kind: "jury", amount: "2" })).join()).toContain("(jury): amount must be a number.");
+    expect(validateCase(withEffect({ kind: "suppress" })).join()).toContain("(suppress): evidenceId must be an evidence id.");
+    expect(validateCase(withEffect({ kind: "dismiss" })).join()).toContain("kind must be one of");
+    expect(validateCase(withEffect({ kind: "strength", amount: -6 }))).toEqual([]);
+    expect(validateCase(withEffect({ kind: "reduce_charge" }))).toEqual([]);
+  });
+  it("a case that passes can never turn strength into NaN when its motions are granted", async () => {
+    const { validateCase } = await import("../src/engine/validate");
+    const { newCareer, newProgress, fileMotion, caseStrength } = await import("../src/engine/game");
+    const c = withEffect({ kind: "strength" });
+    expect(validateCase(c)).not.toEqual([]);
+    const ok = base();
+    expect(validateCase(ok)).toEqual([]);
+    const career = newCareer("T", "local_kid");
+    const pr = newProgress(ok, career);
+    for (const m of ok.motions) fileMotion(ok, pr, career, m.id, 5, 1, () => 0.999);
+    expect(Number.isFinite(caseStrength(ok, pr))).toBe(true);
+  });
+});
+
+describe("L37: the verdict is committed once (#8)", () => {
+  it("a second rollVerdict returns the first result and rolls nothing", async () => {
+    const { newCareer, newProgress, rollVerdict } = await import("../src/engine/game");
+    const career = newCareer("T", "local_kid");
+    const pr = newProgress(vance, career);
+    const first = rollVerdict(vance, pr, career, () => 0.999);
+    const logged = pr.log.length;
+    const second = rollVerdict(vance, pr, career, () => 0.001);
+    expect(first.dice).not.toBeNull();
+    expect(second.dice).toBeNull();
+    expect(second.result).toBe(first.result);
+    expect(pr.log.length).toBe(logged);
+  });
+});
+
+describe("L38: the career and the open case are saved together (#7)", () => {
+  /** A store in memory whose writes can be made to fail, like a server returning 500. */
+  const memStore = () => {
+    const data = new Map<string, string>();
+    const s = {
+      kind: "memory" as const, failing: false, data,
+      async get<T>(k: string) { const v = data.get(k); return v ? (JSON.parse(v) as T) : null; },
+      async set(k: string, v: unknown) { if (s.failing) throw new Error("save failed: 500"); data.set(k, JSON.stringify(v)); },
+      async remove(k: string) { data.delete(k); },
+    };
+    return s;
+  };
+  const setup = async () => {
+    const { newCareer, newProgress, takeCase } = await import("../src/engine/game");
+    const { gameSave, GAME_KEY, restoreGame } = await import("../src/store/snapshot");
+    return { newCareer, newProgress, takeCase, gameSave, GAME_KEY, restoreGame };
+  };
+
+  it("a failed save after taking a case reloads the career from before it, with the case on the board", async () => {
+    const { newCareer, newProgress, takeCase, gameSave, GAME_KEY, restoreGame } = await setup();
+    const store = memStore();
+    await store.set(`case-${vance.id}`, vance);
+    const career = newCareer("T", "local_kid");
+    career.board = [vance.id];
+    await store.set(GAME_KEY, gameSave(career, null));
+    takeCase(vance, career);
+    const pr = newProgress(vance, career);
+    store.failing = true;
+    await expect(store.set(GAME_KEY, gameSave(career, pr))).rejects.toThrow();
+    store.failing = false;
+    const g = await restoreGame(store, {});
+    expect(g.career!.board).toEqual([vance.id]);
+    expect(g.career!.activeCaseId).toBeUndefined();
+    expect(g.pr).toBeNull();
+  });
+
+  it("a successful save reloads the open case with its progress", async () => {
+    const { newCareer, newProgress, takeCase, gameSave, GAME_KEY, restoreGame } = await setup();
+    const store = memStore();
+    await store.set(`case-${vance.id}`, vance);
+    const career = newCareer("T", "local_kid");
+    career.board = [vance.id];
+    takeCase(vance, career);
+    const pr = newProgress(vance, career);
+    pr.blocksLeft = 1;
+    await store.set(GAME_KEY, gameSave(career, pr));
+    const g = await restoreGame(store, {});
+    expect(g.career!.activeCaseId).toBe(vance.id);
+    expect(g.pr!.caseId).toBe(vance.id);
+    expect(g.pr!.blocksLeft).toBe(1);
+  });
+
+  it("an older save whose progress write failed reopens the case instead of losing it", async () => {
+    const { newCareer, takeCase, restoreGame } = await setup();
+    const store = memStore();
+    await store.set(`case-${vance.id}`, vance);
+    const career = newCareer("T", "local_kid");
+    career.board = [vance.id];
+    takeCase(vance, career);
+    await store.set("career", career);              // the old format: career saved, progress-<id> never was
+    const g = await restoreGame(store, {});
+    expect(g.career!.activeCaseId).toBe(vance.id);
+    expect(g.pr!.caseId).toBe(vance.id);
+    expect(g.pr!.phase).toBe("intake");
+  });
+
+  it("older saves with progress still load", async () => {
+    const { newCareer, newProgress, takeCase, restoreGame } = await setup();
+    const store = memStore();
+    await store.set(`case-${vance.id}`, vance);
+    const career = newCareer("T", "local_kid");
+    takeCase(vance, career);
+    const pr = newProgress(vance, career); pr.blocksLeft = 2;
+    await store.set("career", career); await store.set(`progress-${vance.id}`, pr);
+    const g = await restoreGame(store, {});
+    expect(g.pr!.blocksLeft).toBe(2);
+  });
+
+  it("progress for a case that isn't open is never saved with the career", async () => {
+    const { newCareer, newProgress, gameSave } = await setup();
+    const career = newCareer("T", "local_kid");
+    expect(gameSave(career, newProgress(vance, career)).progress).toBeNull();
+  });
+});

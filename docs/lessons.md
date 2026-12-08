@@ -46,6 +46,9 @@ the rule a reviewer would need to catch it next time.
 | L33 | A queued save could land on another career (#2) | test |
 | L34 | A reload reopened the closing (#3) | playthrough check + rule |
 | L35 | Malformed generated cases slipped past the validator (#4) | tests |
+| L36 | A motion effect without an amount made case strength NaN (#9) | tests |
+| L37 | Leaving during deliberation could roll two verdicts (#8) | test + playthrough check |
+| L38 | A failed save could drop a case off the board (#7) | tests |
 
 ## L1. Empty text blocks after a tool call (Dec 2026)
 
@@ -509,3 +512,47 @@ never checked some ranges.
 reads them, `difficulty` must be 1 to 3, and `validateCase` never throws: anything unexpected
 becomes an error. Tests: `tests/guards.test.ts` "L35", including every field of the Vance case
 set to junk. Rule: a validator reports, it never throws, and it checks shapes before references.
+
+## L36. A motion effect without an amount made case strength NaN (Dec 2026, #9)
+
+**What happened.** A review found that a generated motion with `{"kind": "strength"}` and no
+`amount` passed validation. When the motion was granted, the engine added `undefined` to the
+strength shift and case strength became `NaN`.
+
+**Cause.** The L35 shape pass checked that `effects` was a list of objects, but not what each
+kind of effect needs.
+
+**Guard.** The validator checks each effect by its kind (`EFFECT_FIELDS`): `strength` and `jury`
+need a finite number, `suppress` needs an evidence id, and an unknown kind is an error. Each error
+names the motion and the effect, so the generator can repair it. Tests: `tests/guards.test.ts`
+"L36". Rule: a union type in a case file is checked per variant, not just as "an object".
+
+## L37. Leaving during deliberation could roll two verdicts (Dec 2026, #8)
+
+**What happened.** A review found that pressing "The jury retires to deliberate", going to the
+office and back before the jury returned, and pressing it again saved two jury rolls and two
+Verdict documents.
+
+**Cause.** Each press checked for a result before its 1.2-second wait, so both got past the check.
+
+**Guard.** `rollVerdict` commits the verdict once: when the case already has a result it returns
+it with no dice and rolls nothing. Starting deliberation again while one is under way joins it
+instead of starting another (`deliberations` in `src/ui/screens/trial.ts`). Tests:
+`tests/guards.test.ts` "L37"; `scripts/playthrough.py` leaves and returns mid-deliberation and
+fails on more than one jury roll or Verdict document. Rule: check that an outcome is still
+undecided where it is committed, after any wait, not only before it.
+
+## L38. A failed save could drop a case off the board (Dec 2026, #7)
+
+**What happened.** A review found that if the career saved after taking a case but the case's
+progress failed to save (a server 500, say), a reload cleared the career's pointer to the case,
+and the case was already gone from the board. It was nowhere.
+
+**Cause.** The career and the progress were separate documents written by separate calls, so one
+could succeed without the other.
+
+**Guard.** One `game` document holds the career and the open case's progress, written in one call
+(D41, `src/store/snapshot.ts`). A failed write leaves the last whole save. Older saves still load;
+an open case with no saved progress reopens as it was when taken. Tests: `tests/guards.test.ts`
+"L38". Checked in a browser against a fake save server that fails the write after "Take the
+case". Rule: state that must agree is saved in one write.

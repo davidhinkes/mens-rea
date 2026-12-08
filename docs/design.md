@@ -79,6 +79,7 @@ case**. That number sets the plea offers you get and your odds with the jury.
 | D28 | Self-hosted version | Go server (stdlib only, Docker) serves the game, proxies Claude API calls with the server's key, enforces rate limits and an optional access code, and stores saves per player with a sync code. Hosted on Railway at https://mens-rea.up.railway.app | Playable without a Claude account |
 | D29 | The People's direct before cross | Before the defense crosses a People's witness, the prosecutor's direct examination plays out as a transcript (DA's file only; the witness's guarded topics stay out) and is saved to Documents. The witness stays consistent with it on cross | You see what the witness said before you attack it |
 | D30 | Defense witnesses | File a witness list before the opening (up to 3, only people you've interviewed, plus the client; PC 1054.3 means the People see it). Examine each with open questions; leading draws a sustained objection (EC 767) and costs the question. The People then cross: the engine decides which damaging facts come out and rolls whether the attack on the witness's weakness lands (EC 780). The client may testify (5th Am), risking what they admitted to you | Lets discovery pay off at trial, with real risk in calling a witness |
+| D41 | One save for the game | The career (with its client board) and the open case's progress are saved together in one `game` document, in a single write. Case files stay separate (`case-<id>`, written before anything points to them). Older saves with separate `career` and `progress-<id>` documents still load, and an open case whose progress was never saved reopens as it was when taken | A failed second write could leave the career pointing at a case with no progress, and the case vanished from the board (#7, L38) |
 | D40 | Exhibits on the stand | On the stand, Show evidence has two parts. Exhibits in evidence (the People's by number unless suppressed, admitted defense records by letter) go up for the witness and the jury; the witness can't pretend they say something else, and can explain, minimize or concede. The rest of the file is shown to the witness only, to jog a memory or catch them out; what they say about it is testimony | Real examinations use exhibits with a witness; confronting Briggs with his own firing record should be possible |
 | D39 | Exhibits and the trial record | A closing may only argue from the trial record: the People's evidence (unless suppressed), what witnesses said on the stand (direct or cross), and admitted exhibits. Anything else in the lawyer's file draws a "not in evidence" objection (CALCRIM 222). Records found in discovery (from leads, not people) can be listed with the witness list (PC 1054.3(a)(2)) and offered in the defense case on the custodian's affidavit, with no witness (EC 1271, 1561, 1562). The offer is argued in plain words and ruled like a motion: legal bar 3 against the argument, one roll. Admitted exhibits weaken the People's case like testimony | David asked how to get Briggs's firing in front of the jury; before this, a closing could cite anything in the file, and records nobody could testify to could never come in |
 | D38 | Fair leading objections | On direct, the leading ruling sees the testimony so far: following up on what the witness said, background and foundation questions, actions (showing an exhibit) and remarks to the court are never leading, and close calls go to the defense. A hostile witness may be led (EC 767: interests of justice). A sustained objection suggests an open way to ask it | David found every question drew an objection; the ruling saw only the question, and Show evidence went through the same check |
@@ -563,9 +564,9 @@ of 3 or a generic line, and a MockAgent answer (L10).
 
 | State | Key | Rules |
 | --- | --- | --- |
-| Career (name, backstory, skills, money, reputation, board, closed cases) | `career` | Updated after each phase |
-| Case files | `case-<id>` | Written once, validated, never edited |
-| Case progress (phase, facts found, attitudes, conversations, documents, dice log, trial state, testimony) | `progress-<caseId>` | Only engine functions mutate it |
+| Career (name, backstory, skills, money, reputation, board, closed cases) and the open case's progress (phase, facts found, attitudes, conversations, documents, dice log, trial state, testimony) | `game` (`{version: 2, career, progress}`, `src/store/snapshot.ts`) | Saved together in one write after each action (D41). Only engine functions mutate progress |
+| Case files | `case-<id>` | Written once, validated, never edited; written before the career points to them |
+| Older saves | `career`, `progress-<caseId>` | Read only, when there is no `game` document |
 
 Transcripts (`conversations[].lines`) and legal documents (`docs`) are append-only.
 
@@ -649,7 +650,7 @@ docs/design.md     this file: the design, source of truth
 docs/lessons.md    failures, causes and guards
 src/engine/        pure game logic: types, legal code, dice, strength, phases, trial, validator
 src/harness/       Agent interface and backends (Sample, Api, Mock), prompts and loop (director)
-src/store/         Store interface: DbStore, ServerStore, LocalStore
+src/store/         Store interface: DbStore, ServerStore, LocalStore; snapshot (the one game save)
 src/main.ts        boot and screen dispatch
 src/ui/state.ts    shared UI state (read live by importers; changed only through setters)
 src/ui/flow.ts     save, load, and follow-ups (plea offers, epilogue) started after state changes

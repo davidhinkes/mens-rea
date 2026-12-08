@@ -1,12 +1,11 @@
 // Saving, loading, and follow-ups: model calls a phase still needs, started after state changes
 // and never while a screen is drawing (L25).
 import { addDoc, caseStrength, pleaTierIndex } from "../engine/game";
-import { type Career, type CaseFile, type CaseProgress } from "../engine/types";
-import { validateCase } from "../engine/validate";
+import { restoreGame } from "../store/snapshot";
 import { speak } from "../harness/director";
-import { rerender, setCareer, setPr, agent, store, career, cases, pr, screen, saveCareer, saveProgress, cf } from "./state";
+import { rerender, setCareer, setPr, agent, store, cases, pr, screen, saveGame, cf } from "./state";
 
-export const save = () => { saveCareer(); saveProgress(); followUp(); };
+export const save = () => { saveGame(); followUp(); };
 
 const inFlight = new Set<string>();
 
@@ -33,7 +32,7 @@ export async function makeOffer() {
   if (pr !== p || p.phase !== "plea" || pleaTierIndex(c, p) !== idx) return;
   p.offerTier = idx;
   addDoc(p, "offer", "Plea offer", line ? `${tier.terms}\n\n${c.prosecutor.name}: "${line.replace(/^"|"$/g, "")}"` : tier.terms);
-  saveProgress();
+  saveGame();
   if (screen === "case") rerender();
 }
 
@@ -42,23 +41,14 @@ export async function writeEpilogue() {
   const t = await speak(agent, `Write a 2-3 sentence epilogue for ${c.title}, in second person to the defense lawyer, grounded and a little grim. What happened: ${r.text}. Hidden truth (you may hint, not spell out): ${c.truth.slice(0, 600)}`, "The file goes in the drawer with the others.");
   if (pr !== p || p.docs.some((d) => d.title === "Epilogue")) return;
   addDoc(p, "note", "Epilogue", t);
-  saveProgress();
+  saveGame();
   if (screen === "case") rerender();
 }
 
 export async function loadSave() {
   setCareer(null); setPr(null);
   try {
-    setCareer(await store.get<Career>("career"));
-    if (career) {
-      for (const id of [...career.board, ...(career.activeCaseId ? [career.activeCaseId] : [])]) {
-        if (cases[id]) continue;
-        const c = await store.get<CaseFile>(`case-${id}`);
-        if (c && !validateCase(c).length) cases[id] = c;
-      }
-      career.board = career.board.filter((id) => cases[id]);
-      if (career.activeCaseId && cases[career.activeCaseId]) setPr(await store.get<CaseProgress>(`progress-${career.activeCaseId}`));
-      if (career.activeCaseId && !pr) career.activeCaseId = undefined;
-    }
-  } catch { setCareer(null); }
+    const g = await restoreGame(store, cases);
+    setCareer(g.career); setPr(g.pr);
+  } catch { setCareer(null); setPr(null); }
 }

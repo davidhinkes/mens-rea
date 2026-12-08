@@ -2,6 +2,7 @@ import { attitudeWord as attitudeOf } from "../engine/rules";
 import { type Career, type CaseFile, type CaseProgress } from "../engine/types";
 import { AgentError, type Agent } from "../harness/agent";
 import { type Store } from "../store/store";
+import { GAME_KEY, gameSave } from "../store/snapshot";
 import { type Health } from "../harness/api";
 import { toast } from "./kit";
 import vanceJson from "../../content/cases/vance.json";
@@ -18,9 +19,11 @@ export let screen: "title" | "create" | "office" | "case" = "title";
 export let genStatus = "";
 export let health: Health | null = null;
 
-export const saveCareer = () => career && store.set("career", career).catch(() => toast("Couldn't save your career."));
-
-export const saveProgress = () => pr && store.set(`progress-${pr.caseId}`, pr).catch(() => toast("Couldn't save the case."));
+/**
+ * Save the career and the open case's progress in one write, so a failed save can never leave a
+ * career pointing at a case whose progress is missing (L38, #7).
+ */
+export const saveGame = () => career && store.set(GAME_KEY, gameSave(career, pr)).catch(() => toast("Couldn't save the game."));
 
 export const cf = () => cases[pr!.caseId];
 
