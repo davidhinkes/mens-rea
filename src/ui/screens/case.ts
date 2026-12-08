@@ -1,5 +1,5 @@
 // The case screen frame (header, tabs) and the intake and discovery phases.
-import { addDoc, applyInvestigation, canRequestRelease, caseStrength, knownCharacters, releaseRecords, sealedLeads, setPhase } from "../../engine/game";
+import { addDoc, applyInvestigation, canRequestRelease, recordsBody, releasedRecords, releasedTitle, caseStrength, knownCharacters, releaseRecords, sealedLeads, setPhase } from "../../engine/game";
 import { PHASES, type CaseProgress } from "../../engine/types";
 import { evaluate, investigate } from "../../harness/director";
 import { MIN_WINNING_SCORE } from "../../engine/rules";
@@ -79,6 +79,7 @@ export function discoveryView() {
     h("div", { class: "section-title" }, "Investigate"),
     h("p", { class: "muted small" }, "Say what you want done, in your own words: talk to someone, track a person down, subpoena records, visit the scene. For a subpoena, say what records and why the defense needs them: the judge reads that before releasing them. Take as long as you like. Some work costs money."),
     investigateBox(),
+    recordsView(),
     sealedView(),
     h("div", { class: "section-title" }, "Your contacts"), people,
     log.length ? h("div", null, h("div", { class: "section-title" }, "Investigation log"), h("div", { class: "stack" }, log)) : null,
@@ -106,12 +107,22 @@ async function judgeRelease(lead: Lead, text: string, out: HTMLElement) {
     h("p", { class: `line system ${r.released ? "good" : "bad"}` }, r.released
       ? `${c.judge.name} releases the records to the defense.`
       : `${c.judge.name} won't release the records. They stay sealed.`),
-    ...(r.released && !r.found.length ? [h("div", { class: "margin" }, "You read the records. Nothing in them matters to this case.")] : []),
-    ...r.found.map((f) => h("div", { class: "margin" }, `${f.helpsDefense ? "In the records" : "In the records (hurts your client)"}: ${f.text}`)),
-    ...(r.released ? [h("p", { class: "muted small" }, "They're yours to review. Use them only if you choose; the People only see what you put on your exhibit list.")] : []),
+    ...(r.released ? [h("div", { class: "paper" }, h("b", null, releasedTitle(lead)), h("div", { class: "typed", style: { whiteSpace: "pre-wrap" } }, recordsBody(c, lead)))] : []),
+    ...(r.released ? [h("p", { class: "muted small" }, "They're filed under Released records here and in Documents. Use them only if you choose; the People only see what you put on your exhibit list.")] : []),
     commentaryPanel(review, "release"),
     h("button", { class: "wide", onclick: () => { rerender(); } }, "Back to discovery"));
   for (const f of r.found) toast(`New finding: ${f.text}`, 5000);
+}
+
+/** Records the judge released, to reread any time (L39). */
+function recordsView() {
+  const docs = releasedRecords(cf(), pr!);
+  if (!docs.length) return null;
+  return h("div", null,
+    h("div", { class: "section-title" }, "Released records"),
+    h("div", { class: "stack" }, docs.map((d) => h("details", { class: "paper" },
+      h("summary", null, h("b", null, d.title)),
+      h("div", { class: "typed", style: { whiteSpace: "pre-wrap" } }, d.body)))));
 }
 
 /** Records the judge wouldn't release: one renewed request (D45). */

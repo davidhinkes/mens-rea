@@ -57,6 +57,7 @@ async def main():
         renew = await pg.locator("button:has-text('Renew the request')").count()
         if released and renew: errs.append("D45: released records still offered for renewal")
         if denied and not renew: errs.append("D45: a denied request can't be renewed")
+        if released and not await pg.locator(".section-title:text-is('Released records')").count(): errs.append("L39: released records aren't listed in discovery")
         await pg.click(".item:has-text('Ruth Vance') >> text=Talk"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f"{SHOTS}/06c-again.png")
         await pg.click(".earlier summary"); await pg.wait_for_timeout(200)

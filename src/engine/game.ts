@@ -8,6 +8,7 @@ import { RELEASE_BAR, RELEASE_TRIES,
 import type {
   BackstoryId, Career, CaseFile, CaseProgress, Conversation, DiceResult, Fact, Investigation, MotionDef,
   ClaimCheck, Effect, LegalDoc, Line, OutsideClaim, Phase, Skill, Testimony,
+  Lead,
 } from "./types";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -363,7 +364,41 @@ export function releaseRecords(cf: CaseFile, pr: CaseProgress, career: Career, l
   if (!dice.success) return { released: false, found: [], dice };
   pr.sealed = pr.sealed!.filter((id) => id !== leadId);
   const found = lead.reveals.filter((id) => findFact(cf, pr, id)).map((id) => cf.facts.find((f) => f.id === id)!);
+  addDoc(pr, "records", releasedTitle(lead), recordsBody(cf, lead));
   return { released: true, found, dice };
+}
+
+/** The title of the document a release files (L39). */
+export const releasedTitle = (lead: Lead) => `Released records: ${lead.label.replace(/^Subpoena (the )?/i, "").replace(/^./, (c) => c.toUpperCase())}`;
+
+/**
+ * What the released records show, kept in Documents for the lawyer to reread (L39): every fact
+ * the lead covers, even ones already known some other way, or a plain note that there's nothing.
+ */
+export function recordsBody(cf: CaseFile, lead: Lead): string {
+  const facts = lead.reveals.map((id) => cf.facts.find((f) => f.id === id)!).filter(Boolean);
+  if (!facts.length) return "Produced under subpoena (PC 1326) and released by the court. You read them through: nothing in them matters to this case.";
+  return `Produced under subpoena (PC 1326) and released by the court. What they show:\n\n${facts.map((f) => `• ${f.text}${f.helpsDefense ? "" : " (This hurts your client.)"}`).join("\n")}\n\nYou can list them as exhibits with your witness list. The People only see what you list.`;
+}
+
+/**
+ * Saves from before L39: subpoenas released with no records document. File one for each lead
+ * whose records came out (some of its facts found, nothing sealed). Idempotent.
+ */
+export function fileMissingRecords(cf: CaseFile, pr: CaseProgress): number {
+  let n = 0;
+  for (const lead of cf.leads) {
+    if (!lead.subpoena || !pr.leadsDone.includes(lead.id) || (pr.sealed ?? []).includes(lead.id)) continue;
+    if (!lead.reveals.some((id) => pr.foundFacts.includes(id))) continue;
+    if (pr.docs.some((d) => d.kind === "records" && d.title === releasedTitle(lead))) continue;
+    addDoc(pr, "records", releasedTitle(lead), recordsBody(cf, lead)); n++;
+  }
+  return n;
+}
+
+/** Records the judge has released, for the lawyer and the investigator to refer to (L39). */
+export function releasedRecords(cf: CaseFile, pr: CaseProgress) {
+  return pr.docs.filter((d) => d.kind === "records");
 }
 
 /** Can the lawyer still ask for these sealed records? (D45: one renewed request.) */

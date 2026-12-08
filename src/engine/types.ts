@@ -148,7 +148,7 @@ export interface DiceResult {
 
 export interface LegalDoc {
   id: string;
-  kind: "file" | "motion" | "ruling" | "offer" | "verdict" | "note";
+  kind: "file" | "motion" | "ruling" | "offer" | "verdict" | "note" | "records";
   title: string;
   body: string;
   at: number;

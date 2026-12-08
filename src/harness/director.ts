@@ -2,6 +2,7 @@
 // tools to character agents, and turns model output back into engine actions.
 // See docs/design.md "Harness". The engine stays the source of truth.
 import {
+  releasedRecords, sealedLeads,
   addLine, adjustAttitude, admitFact, boardItems, earlierTalks, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
   prosecutionFileText, recordStatement, tryReveal,
   type CrossPlan, type InvestigationDecision, type MotionClass,
@@ -417,7 +418,7 @@ Follow the EXACT JSON structure of the example below (same keys and types). Requ
 - 4-6 characters including the client (side "client"); at least one prosecution witness with "testifies": true; others "neutral" or "prosecution". Give every character a distinct personality and voice; real people with mixed motives. Some can be funny.
 - 3-5 evidence items with weights 5-25 summing to 55-90.
 - 7-10 facts. Each fact has a non-spoiling "topic". At least 4 facts help the defense and undercut evidence or support a motion; 1-2 facts hurt the client (helpsDefense false), e.g. a partial admission, creating a moral dilemma. Facts are known by characters (ids) or by leads ("lead:<lead id>"). Use unlock conditions: attitude thresholds (0-2), skill checks (dc 10-16, skills: precedent, rhetoric, suspicion, empathy, composure, memory, conscience, ambition), or "shown" ids.
-- 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu). A lead that gets records from a business, employer, hospital or agency outside the case by subpoena has "subpoena": true (the records go sealed to the court and the judge must release them, PC 1326); visiting a scene, canvassing or public records have no subpoena flag. Not every subpoena should help: what comes back can be a helpful record, a custodian's sworn declaration that the records don't exist (itself a fact), or a record that hurts the client (helpsDefense false), which the lawyer is free not to use.
+- 2-4 leads (blocks 1, money 0-200), each with a "hint" describing what kinds of free-text requests would find it (the player types what they want to investigate; leads are never shown as a menu). A lead that gets records from a business, employer, hospital or agency outside the case by subpoena has "subpoena": true (the records go sealed to the court and the judge must release them, PC 1326); visiting a scene, canvassing or public records have no subpoena flag. Not every subpoena should help: what comes back can be a helpful record, a custodian's sworn declaration that the records don't exist (itself a fact), or a record that hurts the client (helpsDefense false), which the lawyer is free not to use. A fact a records lead reveals says what the RECORD shows, in the record's terms ("The Gate 4 camera footage shows the truck's bumper moving into the line before the cab door opens"), never as a person's admission or statement; if a witness also knows it, write a separate fact for what the witness says.
 - Mark characters who are NOT in the police report as "hidden": true with a "findHint" (what the lawyer would ask to find them). At least one useful witness should be hidden. Prosecution witnesses and the client are not hidden.
 - Give the client and every non-prosecution character a "weakness": the one point the prosecutor would attack if the defense calls them to testify (bias, a bad vantage point, a grudge, something they did wrong). One sentence. Facts the client knows that hurt them ("helpsDefense": false) also come out if the client testifies, which should make putting them on the stand a real dilemma.
 - 2-4 motions citing rule ids from the list above (real California procedure: PC 1538.5 suppression, Miranda, PC 995, Trombetta, in limine under EC 352/1101/1103, etc.), each with supportedBy fact ids and effects (suppress/strength/reduce_charge/jury). Only use reduce_charge if there is a lesserCharge.
@@ -457,6 +458,8 @@ Reply with only the JSON object.`;
  */
 export async function investigate(agent: Agent, cf: CaseFile, pr: CaseProgress, career: Career, ask: string): Promise<InvestigationDecision> {
   const leads = cf.leads.filter((l) => !pr.leadsDone.includes(l.id));
+  const records = releasedRecords(cf, pr);
+  const sealedNow = sealedLeads(cf, pr).map((l) => l.label);
   const hidden = hiddenCharacters(cf, pr);
   const known = knownCharacters(cf, pr);
   const past = (pr.investigations ?? []).slice(-6).map((i) => `- "${i.ask}" -> ${i.outcome}`).join("\n");
@@ -466,7 +469,7 @@ CASE (public information from the DA's discovery packet): ${cf.title}. Charge: $
 Evidence list: ${cf.evidence.map((e) => e.name).join("; ")}.
 People the lawyer already knows about: ${known.map((c) => `${c.name} (${c.role})`).join("; ")}.
 ${past ? `Already tried:\n${past}` : ""}
-
+${records.length ? `RECORDS THE LAWYER ALREADY HAS (released by the court, in their Documents):\n${records.map((d) => `- ${d.title}: ${d.body.replace(/\s+/g, " ").slice(0, 600)}`).join("\n")}\n` : ""}${sealedNow.length ? `STILL SEALED AT THE COURT (the judge hasn't released them): ${sealedNow.join("; ")}\n` : ""}
 The lawyer (${career.name}) asks you to do this:
 """${ask.slice(0, 800)}"""
 
@@ -477,7 +480,9 @@ ${hidden.map((c) => `- person ${c.id}: ${c.name}, ${c.role}. Found by: ${c.findH
 Decide what this request realistically accomplishes:
 - If it would realistically uncover ONE menu item, return it (be generous about wording, strict about substance; asking for the footage itself is not the same as asking for maintenance logs). If it matches two, pick the closer one.
 - If it's a person the lawyer already knows, return kind "none", plausible false, and tell them to go talk to that person from their contacts.
-- If it's something a defense lawyer can't legally or practically do (e.g. search someone's home, get sealed police files without a Pitchess motion), return kind "none", plausible false, and explain the real procedure briefly (this is also a teaching game).
+- If it asks to review, watch, read or go over records the lawyer ALREADY HAS (listed above), it's not a new request: return kind "none", plausible false, and narrate going through them again: restate plainly what that listing says they show (never that they show nothing, and nothing beyond it), and that they're in Documents. Never say those records are sealed or need a motion.
+- If it asks about records STILL SEALED, return kind "none", plausible false: they wait at the court until the judge releases them; the lawyer can renew the request under "Sealed at the court".
+- If it's something a defense lawyer can't legally or practically do (e.g. search someone's home, get a police officer's personnel file without a Pitchess motion; Pitchess is only for officers' personnel files), return kind "none", plausible false, and explain the real procedure briefly (this is also a teaching game).
 - If it's reasonable but matches nothing, return kind "none", plausible true: a realistic dead end.
 NARRATION: 2-3 sentences, second person, describing the realistic process (informal discovery request to the DA, canvassing staff, pulling public records, a subpoena). NEVER state what was found, never invent facts, documents, names or contents. The game adds any findings itself. For a person, say how you tracked them down and that they'll talk if approached.
 SUBPOENAS (California, PC 1326): a subpoena for records that a menu lead covers IS a match: return that lead (kind "lead"), even though the records arrive later; the game handles what happens to them. For records held by someone outside the case, the court clerk issues a subpoena duces tecum and a process server serves it on the custodian of records. For a subpoena, narrate only that much, for the records the lawyer actually asked for; the game says what happens to the records next. Never say they were released, where they went, or what's in them.
