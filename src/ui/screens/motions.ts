@@ -5,7 +5,7 @@ import { classifyMotion, evaluate, narrateRuling } from "../../harness/director"
 import { h, showDice } from "../kit";
 import { rerender, agent, career, pr, cf } from "../state";
 import { save } from "../flow";
-import { next } from "./case";
+import { next, refreshHeader } from "./case";
 import { assessBlock, composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
 
 export function motionsView() {
@@ -17,7 +17,7 @@ export function motionsView() {
     h("p", null, `${c.judge.name} will hear up to ${max} pretrial motions, in your own words. Plain English is fine.`),
     filed.map((d) => h("div", { class: "paper" }, h("span", { class: "stamp inline" }, rulingGranted(d.body) ? "GRANTED" : "DENIED"), h("h3", null, d.title.replace(/^Ruling: /, "")), h("div", { class: "typed" }, d.body))),
     left > 0
-      ? h("div", { class: "frame stack" }, h("div", { class: "section-title", style: { margin: 0 } }, `File a motion (${left} left)`),
+      ? h("div", { class: "frame stack" }, h("div", { class: "section-title motions-left", style: { margin: 0 } }, `File a motion (${left} left)`),
         composer("Your motion", "File the motion", async (text, out) => {
           out.replaceChildren(h("p", { class: "thinking" }, `The clerk dockets your motion and ${c.judge.name} reads it`));
           const [mc, sc] = await Promise.all([
@@ -53,6 +53,13 @@ export function motionsView() {
           addDoc(p, "motion", m.name, `${text}\n\n— Commentary —\n${critiqueText(sc2)}`);
           addDoc(p, "ruling", `Ruling: ${m.name}`, ruling);
           save();
+          // The ruling has landed: the header and the count show it now, and the filed text is done (L44).
+          refreshHeader();
+          const frame = out.closest(".frame");
+          const title = frame?.querySelector(".motions-left");
+          if (title) title.textContent = left - 1 > 0 ? `File a motion (${left - 1} left)` : "Motions filed";
+          const ta = frame?.querySelector("textarea");
+          if (ta) ta.value = "";
           hearing.append(h("div", { class: "paper" }, h("span", { class: "stamp inline" }, dice.success ? "GRANTED" : "DENIED"), h("h3", null, "Ruling"),
             h("div", { class: "typed" }, ruling)),
             commentaryPanel(sc2, "motion"),

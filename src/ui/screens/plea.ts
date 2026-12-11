@@ -5,6 +5,7 @@ import { evaluate } from "../../harness/director";
 import { h, portrait, showDice } from "../kit";
 import { rerender, agent, career, pr, cf, client, attitudeWord } from "../state";
 import { save } from "../flow";
+import { refreshHeader } from "./case";
 import { composer, checkBluffs, critiqueText, commentaryPanel } from "../argue";
 
 export function pleaView() {
@@ -28,6 +29,7 @@ export function pleaView() {
           const sc = await checkBluffs(raw, "counter", objections);
           addDoc(p, "note", "Your counteroffer", `${text}\n\n— Commentary —\n${critiqueText(sc)}`);
           const dice = counterPlea(c, p, career!, sc.score);
+          refreshHeader();
           sc.effect = { strength: 0, jury: 0, roll: argumentRollMod(sc.score) };
           if (sc.score < MIN_WINNING_SCORE) sc.effectNote = "Too weak to win, whatever the die says.";
           save();

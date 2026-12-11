@@ -579,3 +579,87 @@ records facts in the record's own terms. Older saves get the missing document on
 (`fileMissingRecords`). Tests: `tests/guards.test.ts` "L39"; the playthrough checks the section.
 Checked live against David's own save. Rule: anything the player gets should stay somewhere they
 can find it, and every agent that might be asked about it should know it exists.
+
+
+## L40. A granted suppression motion was ignored by every later phase (Dec 2026, #13)
+
+**What happened.** David won the Miranda/Seibert motion to suppress Ruth's station statement. At
+the plea, the objection checker said nothing had been suppressed and sustained an objection to his
+true statement that it had. At trial Officer Doyle recited the suppressed confession on the
+People's direct. At closing the judge said the statement was "never in evidence," so Miranda
+didn't apply.
+
+**Cause.** The ruling only moved `pr.suppressed`, which filtered the board. No scorer was told a
+motion had been granted, and the People's direct was written from the full prosecution file, with
+the confession's words in it and a one-line "don't mention" note that Haiku ignored.
+
+**Guard.** `courtRulings` lists granted orders; `rulingsText` goes into every `evaluate` prompt and
+the plea offer. `prosecutionFileText(cf, pr)` replaces suppressed evidence with a suppression
+notice, and the People's direct, cross and witnesses on the stand get `suppressedText`. Tests:
+`tests/guards.test.ts` "L40". Rule: when the engine changes a fact, every prompt that could
+contradict it must be built from the changed state, not from the case file.
+
+## L41. Testimony on the stand wasn't in the trial record (Dec 2026, #14)
+
+**What happened.** Both People's witnesses testified and David crossed them; Briggs said "I put a
+hand out to stop her." The closing checker then sustained objections that these witnesses "never
+testified," and the opening-promise check punished him for it. The better the cross, the worse
+the closing went.
+
+**Cause.** `trialRecord` counted only exhibits, admitted facts and `court` statements, which exist
+only if the witness's agent happened to call `record_statement` (capped). The People's direct was
+never recorded at all.
+
+**Guard.** `courtTestimony` builds a "Testimony of ... on the stand" item per witness from the
+direct and cross transcripts, and `trialRecord` counts it as in evidence; the closing scorer is told
+that anything said there is in evidence. Tests: "L41". Rule: the record of what happened comes from
+the transcript, never from an agent's optional tool call.
+
+## L42. A subpoena that matched nothing just stopped (Dec 2026, #17)
+
+**What happened.** David subpoenaed the camera maintenance and repair logs. The investigator said
+the subpoena was served "with a deadline to produce," and then nothing ever came back, and nothing
+showed it was pending.
+
+**Cause.** The request was treated as a dead end (kind "none"), but the narration described a
+served subpoena with no ending, so the player waited for records that would never come.
+(A matched subpoena goes sealed to the court and straight to the judge's review, D45.)
+
+**Guard.** The investigator says whether the request was a subpoena; an unmatched one gets
+`EMPTY_RETURN_TEXT` from the engine, and dead-end narration must say how it ends. Tests: "L42".
+Rule: every request the player makes ends in a state they can see.
+
+## L43. The plea offer invented another case's facts (Dec 2026, #15)
+
+**What happened.** Deputy DA Strand's offer mentioned "the harbor camera," "copper fittings" and
+"a dockworker," none of which are in Ruth's case. Separately, the counteroffer checker ruled that
+nothing gave Ruth's age, though the People's file says "Ruth Vance, 61."
+
+**Cause.** The offer prompt had only the case title and the harbor setting, so the model filled in
+a plausible port case. The scorer's case notes left out the charge summary, where the age is.
+
+**Guard.** `makeOffer` writes from `prosecutionFileText(c, p)` and the rulings, and may mention only
+facts from that file. The scorer's notes start with the People's charge summary. Tests: "L43".
+Rule: any model that talks about the case gets the case's facts, never just its title.
+
+## L44. The header lagged a ruling (Dec 2026, #16)
+
+**What happened.** After the suppression motion was granted, the header still showed the old case
+strength and "3 left" until David went back to the motions list, and the filed motion's text sat
+in the box.
+
+**Cause.** The ruling is drawn into the composer's output; nothing redrew the header.
+
+**Guard.** `refreshHeader()` redraws the header in place after a ruling or a counteroffer, and the
+motion count and textbox update. Tests: "L44". Rule: an effect that lands mid-screen redraws every
+number it changed.
+
+## L45. One character wrote stage directions in the first person (Dec 2026, #18)
+
+**What happened.** Officer Doyle's actions read "*rubs the back of my neck*" while everyone else's
+were third person.
+
+**Cause.** The card allowed "one short action in asterisks" without saying whose voice.
+
+**Guard.** The card asks for third-person stage directions and never "I" or "my" inside the
+asterisks. Tests: "L45".

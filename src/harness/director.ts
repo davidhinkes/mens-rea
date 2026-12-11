@@ -4,7 +4,7 @@
 import {
   releasedRecords, sealedLeads,
   addLine, adjustAttitude, admitFact, boardItems, earlierTalks, harmInCourt, factsKnownBy, hiddenCharacters, knownCharacters, noteCourtReveal, priorLines,
-  prosecutionFileText, recordStatement, tryReveal,
+  prosecutionFileText, recordStatement, tryReveal, courtRulings,
   type CrossPlan, type InvestigationDecision, type MotionClass,
   onTheRecord, trialRecord, exhibitsInEvidence,
 } from "../engine/game";
@@ -23,6 +23,18 @@ const LEGAL = "CALIFORNIA LAW THE GAME USES (simplified; cite these ids):\n" +
   LEGAL_CODE.map((r) => `${r.id} ${r.title}: ${r.text}`).join("\n");
 
 const charName = (cf: CaseFile, id: string) => cf.characters.find((c) => c.id === id)?.name ?? id;
+
+/** What the court has excluded, in words an agent can't miss: the evidence and what it says (L40). */
+export function suppressedText(cf: CaseFile, pr: CaseProgress): string {
+  if (!pr.suppressed.length) return "";
+  return `SUPPRESSED BY THE COURT (a granted defense motion): ${pr.suppressed.map((id) => { const e = cf.evidence.find((x) => x.id === id); return e ? `${e.name} (${e.description})` : id; }).join("; ")}. It is inadmissible: no one may testify to it, quote it, or describe what it says, and the People can't rely on it.`;
+}
+
+/** The court's rulings so far, for every scorer and checker: a granted motion is a fact of the case (L40). */
+export function rulingsText(pr: CaseProgress): string {
+  const r = courtRulings(pr);
+  return r.length ? `COURT RULINGS ALREADY MADE (facts of the case; the lawyer may rely on them, and nothing contradicts them):\n${r.map((x) => `- ${x}`).join("\n")}` : "";
+}
 
 
 function lineToMsg(cf: CaseFile, career: Career, l: Line, selfId: string): Msg | null {
@@ -82,11 +94,12 @@ export async function characterTurn(
       ? `THINGS YOU KNOW BUT GUARD (you don't volunteer these). If the lawyer presses on one of these topics with a real question, call reveal_fact with its id to see whether you open up; follow what the tool says:\n${guarded.map((f) => `- id ${f.id}: about ${f.topic}`).join("\n")}`
       : "",
     shown.length ? `The lawyer has shown you: ${shown.map((s) => `${s!.title} (${s!.text})`).join("; ")}.` : "",
+    inCourt && pr.suppressed.length ? `${suppressedText(cf, pr)} On the stand you never bring it up or repeat it.` : "",
     inCourt && courtExhibits.length ? `EXHIBITS IN EVIDENCE that the lawyer has put in front of you and the jury: ${courtExhibits.map((x) => `${x.label}, ${x.title} (${x.text})`).join("; ")}. The jury can see them: you can't pretend they say something else or don't exist. Explain, minimize or concede, in character.` : "",
     memory.length ? `YOUR EARLIER TALKS WITH THIS LAWYER (what you remember; stay consistent with it):\n${memory.map((m, i) => `- Talk ${i + 1}: ${m}`).join("\n")}` : "",
     `RULES:
 - Order: call reveal_fact or adjust_attitude first if you need them, silently and before writing any words, then write your reply once. Your reply is only what your character says out loud: never mention checking, deciding, tools or the game. If you call record_statement or offer_choices after replying, don't add more words or repeat yourself.
-- Reply with spoken words only, under ${inCourt ? 60 : 90} words. You may add one short action in *asterisks*.
+- Reply with spoken words only, under ${inCourt ? 60 : 90} words. You may add one short action in *asterisks*, written in the THIRD person like a stage direction, without your name (*rubs the back of her neck*, *glances at the door*), never "I" or "my" inside the asterisks.
 - You may describe your own observations, feelings and small concrete details consistent with your card and the setting. Don't improvise details about the GUARDED topics: for those, use reveal_fact. Never invent new witnesses, recordings or documents. If asked about something you don't know, say so in character.
 - When you just said something specific and new that a lawyer could use in court (an observation, a time, an admission, a contradiction), call record_statement with a one-sentence third-person summary of exactly what you said. Not for small talk or refusals.
 - The lawyer may bluff ("we have the footage", "your boss already told us"). You have no proof unless they've shown it to you (listed above). Decide in character whether you believe them; bare claims shouldn't easily move you, and you can call a bluff ("Then show me.").
@@ -209,16 +222,20 @@ export async function evaluate(
 ${LEGAL}
 
 CASE: ${cf.title}. Charge: ${pr.chargeReduced && cf.lesserCharge ? cf.lesserCharge.name : cf.charge.name}.
+${rulingsText(pr)}
 WHAT THIS ARGUMENT IS FOR: ${what}
 AUDIENCE: ${audience}
 
 ${kind === "closing" ? `THE TRIAL RECORD (CALCRIM 222: a closing may only argue from what the jury heard):
-IN EVIDENCE (the jury heard it):
+IN EVIDENCE (the jury heard it; "Testimony of" items are what each witness said on the stand, on direct and on cross: anything a witness said there is in evidence, even if a note elsewhere says otherwise):
 ${record.inEvidence.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n") || "- (nothing beyond the charge)"}
 IN THE LAWYER'S FILE BUT NEVER PUT BEFORE THE JURY (no witness testified to it and no exhibit was admitted):
 ${record.notInEvidence.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n") || "- (none)"}
+${pr.suppressed.length ? `Evidence the court SUPPRESSED is out of the case: the People can't rely on it, and the defense pointing out what the People can't prove without it is fair argument, not a claim outside the record.` : ""}
 For claims_outside_record in a closing: any specific fact the argument relies on that is only in the lawyer's file counts, even though the lawyer knows it is true. Its "why" says the jury never heard it, e.g. "Teo never testified, so the jury never heard about the grab." or "The employment records were never offered as an exhibit."` : `THE DEFENSE'S CASE NOTES (what the lawyer can back up: the prosecution's evidence, the lawyer's findings, and "Statement of" items, which are witness testimony that counts as evidence but can be challenged):
-${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}`}
+- [file] The People's discovery file, charge summary: ${cf.setting}
+${board.map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}
+${record.inEvidence.filter((b) => b.kind === "testimony").map((b) => `- [${b.id}] ${b.title}: ${b.text}`).join("\n")}`}
 
 THE PLAYER IS USUALLY NOT A LAWYER. Score the substance, not legal vocabulary.
 
@@ -302,13 +319,13 @@ export async function peopleDirect(agent: Agent, cf: CaseFile, pr: CaseProgress,
 
 ${cf.title}. Charge: ${pr.chargeReduced && cf.lesserCharge ? cf.lesserCharge.name : cf.charge.name}.
 THE PEOPLE'S CASE FILE (the only facts the prosecution has):
-${prosecutionFileText(cf)}
-${pr.suppressed.length ? `SUPPRESSED by the court, must not be mentioned: ${pr.suppressed.map((id) => cf.evidence.find((e) => e.id === id)?.name).join("; ")}` : ""}
+${prosecutionFileText(cf, pr)}
+${suppressedText(cf, pr)}
 
 Write the direct examination of the People's witness ${w.name} (${w.role}; ${w.personality}; talks like this: ${w.voice}) by ${cf.prosecutor.name} (${cf.prosecutor.style}).
 - 4 to 6 short question-and-answer exchanges, in order: who they are, what they did or saw, the key moment, and a closing question that lands the People's point.
 - Open, non-leading questions (it's direct examination). Answers in the witness's own voice, 1-3 sentences.
-- Only facts in the People's case file above, as this witness would know them. No new evidence, names, times or documents.
+- Only facts in the People's case file above, as this witness would know them. No new evidence, names, times or documents.${pr.suppressed.length ? " Nothing from the suppressed evidence: the prosecutor doesn't ask about it and the witness doesn't mention it." : ""}
 ${avoid.length ? `- The witness steers clear of these topics (they won't bring them up): ${avoid.join("; ")}.` : ""}
 Reply with only JSON: {"exchanges": [{"q": "question", "a": "answer"}]}`;
   try { return exchanges(await agent.json(prompt, { tier: TIER.narration, mock: { role: "people-direct" } }), 6); }
@@ -354,6 +371,9 @@ THE GAME HAS ALREADY DECIDED WHAT HAPPENS (follow it exactly, add nothing else):
 ${plan.harmful.length ? `- The prosecutor gets the witness to admit, truthfully: ${plan.harmful.map((f) => f.text).join(" / ")}` : "- No damaging admissions come out."}
 ${plan.weakness ? `- The prosecutor attacks the witness's credibility on this point: ${plan.weakness}. ${plan.impeached ? "The attack LANDS: the witness gets flustered, concedes it, or contradicts themselves a little." : "The attack FAILS: the witness stays calm and answers it well."}` : "- No real attack on credibility; keep it brief."}
 - No new evidence, documents, names or events beyond the direct examination, the points above, and the People's file.
+THE PEOPLE'S FILE:
+${prosecutionFileText(cf, pr)}
+${suppressedText(cf, pr)}
 Reply with only JSON: {"exchanges": [{"q": "question", "a": "answer"}]}`;
   try { return exchanges(await agent.json(prompt, { tier: TIER.narration, mock: { role: "people-cross" } }), 4); }
   catch { return [{ q: "Nothing further? Then I'll be brief. You want this jury to believe you?", a: "I told the truth." }]; }
@@ -483,18 +503,18 @@ Decide what this request realistically accomplishes:
 - If it asks to review, watch, read or go over records the lawyer ALREADY HAS (listed above), it's not a new request: return kind "none", plausible false, and narrate going through them again: restate plainly what that listing says they show (never that they show nothing, and nothing beyond it), and that they're in Documents. Never say those records are sealed or need a motion.
 - If it asks about records STILL SEALED, return kind "none", plausible false: they wait at the court until the judge releases them; the lawyer can renew the request under "Sealed at the court".
 - If it's something a defense lawyer can't legally or practically do (e.g. search someone's home, get a police officer's personnel file without a Pitchess motion; Pitchess is only for officers' personnel files), return kind "none", plausible false, and explain the real procedure briefly (this is also a teaching game).
-- If it's reasonable but matches nothing, return kind "none", plausible true: a realistic dead end.
+- If it's reasonable but matches nothing, return kind "none", plausible true: a realistic dead end. Narrate how it ends, so the lawyer isn't left waiting.
 NARRATION: 2-3 sentences, second person, describing the realistic process (informal discovery request to the DA, canvassing staff, pulling public records, a subpoena). NEVER state what was found, never invent facts, documents, names or contents. The game adds any findings itself. For a person, say how you tracked them down and that they'll talk if approached.
 SUBPOENAS (California, PC 1326): a subpoena for records that a menu lead covers IS a match: return that lead (kind "lead"), even though the records arrive later; the game handles what happens to them. For records held by someone outside the case, the court clerk issues a subpoena duces tecum and a process server serves it on the custodian of records. For a subpoena, narrate only that much, for the records the lawyer actually asked for; the game says what happens to the records next. Never say they were released, where they went, or what's in them.
 ALWAYS narrate the lawyer's own request in their terms. If it matched nothing, never describe a menu item instead.
 
-Reply with only JSON: {"kind": "lead"|"person"|"none", "id": "menu id or null", "plausible": true|false, "narration": "..."}`;
+Reply with only JSON: {"kind": "lead"|"person"|"none", "id": "menu id or null", "plausible": true|false, "subpoena": true|false (did the lawyer ask for records by subpoena?), "narration": "..."}`;
   try {
-    const r = await agent.json<{ kind: string; id?: string | null; plausible?: boolean; narration?: string }>(prompt, { tier: TIER.narration, mock: { role: "investigator", factIds: leads.map((l) => l.id) } });
+    const r = await agent.json<{ kind: string; id?: string | null; plausible?: boolean; subpoena?: boolean; narration?: string }>(prompt, { tier: TIER.narration, mock: { role: "investigator", factIds: leads.map((l) => l.id) } });
     const narration = String(r.narration ?? "You make some calls.");
     if (r.kind === "lead" && r.id && leads.some((l) => l.id === r.id)) return { kind: "lead", id: r.id, narration };
     if (r.kind === "person" && r.id && hidden.some((c) => c.id === r.id)) return { kind: "person", id: r.id, narration };
-    return { kind: "none", plausible: r.plausible !== false, narration };
+    return { kind: "none", plausible: r.plausible !== false, narration, ...(r.subpoena ? { subpoena: true } : {}) };
   } catch (e) { throw e; }
 }
 
