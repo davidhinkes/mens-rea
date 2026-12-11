@@ -396,3 +396,136 @@ describe("L39: released records can be found and reviewed", () => {
     expect(prompt).toContain("Subpoena the store's surveillance footage");
   });
 });
+
+// ---------- GitHub issues #13-#18 (Dec 11 playthrough) ----------
+
+import * as g from "../src/engine/game";
+import { evaluate, peopleCross, peopleDirect, characterTurn, investigate } from "../src/harness/director";
+import flowSrc from "../src/ui/flow.ts?raw";
+import motionsSrc from "../src/ui/screens/motions.ts?raw";
+import type { Agent, CallOpts, Msg } from "../src/harness/agent";
+
+/** Records every prompt, answers like MockAgent. */
+class Spy implements Agent {
+  readonly mode = "mock" as const;
+  prompts: string[] = [];
+  private mock = new MockAgent();
+  private see(i: string | Msg[]) { this.prompts.push(typeof i === "string" ? i : JSON.stringify(i)); }
+  text(i: string | Msg[], o: CallOpts) { this.see(i); return this.mock.text(i, o); }
+  json<T>(i: string | Msg[], o: CallOpts) { this.see(i); return this.mock.json<T>(i, o); }
+}
+const fresh = () => { const career = g.newCareer("Test", "local_kid"); return { career, pr: g.newProgress(vance, career) }; };
+const CONFESSION = "I pushed him to get out the door";
+const suppress = (pr: ReturnType<typeof fresh>["pr"]) => {
+  pr.suppressed.push("ev_statement");
+  g.addDoc(pr, "ruling", "Ruling: Motion to suppress the station statement", "Judge: Granted.\n\nORDER: GRANTED. Defendant's signed statement is suppressed.");
+};
+
+describe("L40: a granted suppression motion reaches every later phase (#13)", () => {
+  it("the People's file no longer carries the suppressed statement's words", () => {
+    const { pr } = fresh(); suppress(pr);
+    expect(g.prosecutionFileText(vance, pr)).not.toContain(CONFESSION);
+    expect(g.prosecutionFileText(vance)).toContain(CONFESSION); // the original file is unchanged
+  });
+  it("the People's direct and cross are written from the file without it", async () => {
+    const { pr } = fresh(); suppress(pr);
+    const a = new Spy();
+    await peopleDirect(a, vance, pr, "doyle");
+    await peopleCross(a, vance, pr, "ruth", { harmful: [], weakness: null, impeached: false } as never, "");
+    for (const p of a.prompts) { expect(p).toMatch(/SUPPRESSED BY THE COURT/); expect(p.split("SUPPRESSED BY THE COURT")[0]).not.toContain(CONFESSION); }
+  });
+  it("a witness on the stand is told the ruling", async () => {
+    const { career, pr } = fresh(); suppress(pr);
+    const conv = g.startConversation(vance, pr, "doyle", "cross");
+    if (typeof conv === "string") throw new Error(conv);
+    const a = new Spy();
+    await characterTurn(a, vance, pr, career, conv, "Officer, did you question her first?", () => {}, () => {});
+    expect(a.prompts.join("\n")).toMatch(/SUPPRESSED BY THE COURT/);
+  });
+  it("every scorer sees the ruling as a fact of the case (plea counter, closing)", async () => {
+    const { pr } = fresh(); suppress(pr);
+    const a = new Spy();
+    await evaluate(a, vance, pr, "counter", "counter", "The statement was suppressed, so you can't prove force.");
+    await evaluate(a, vance, pr, "closing", "closing", "Members of the jury, there is no proof she pushed anyone.");
+    for (const p of a.prompts) expect(p).toMatch(/COURT RULINGS ALREADY MADE[\s\S]*suppress the station statement: GRANTED/);
+  });
+});
+
+describe("L41: everything said on the stand is in the trial record (#14)", () => {
+  it("the People's direct and the defense's cross are in evidence, without record_statement", () => {
+    const { pr } = fresh();
+    const conv = g.startConversation(vance, pr, "briggs", "cross");
+    if (typeof conv === "string") throw new Error(conv);
+    g.addLine(conv, { kind: "counsel" }, "What happened at the door?");
+    g.addLine(conv, { kind: "character", id: "briggs" }, "She shoved me.");
+    g.addLine(conv, { kind: "player" }, "You grabbed her first, didn't you?");
+    g.addLine(conv, { kind: "character", id: "briggs" }, "I put a hand out to stop her, that's it.");
+    const t = g.trialRecord(vance, pr).inEvidence.find((b) => b.kind === "testimony");
+    expect(t?.title).toMatch(/Briggs/);
+    expect(t?.text).toContain("I put a hand out to stop her");
+  });
+  it("an interview is not testimony", () => {
+    const { pr } = fresh();
+    const conv = g.startConversation(vance, pr, "teo", "interview");
+    if (typeof conv === "string") throw new Error(conv);
+    g.addLine(conv, { kind: "character", id: "teo" }, "He grabbed her collar.");
+    expect(g.trialRecord(vance, pr).inEvidence.some((b) => b.kind === "testimony")).toBe(false);
+  });
+  it("the closing scorer is told that testimony is in evidence", async () => {
+    const { pr } = fresh();
+    const conv = g.startConversation(vance, pr, "doyle", "cross");
+    if (typeof conv === "string") throw new Error(conv);
+    g.addLine(conv, { kind: "character", id: "doyle" }, "Yes, I questioned her before the warning.");
+    const a = new Spy();
+    await evaluate(a, vance, pr, "closing", "closing", "Officer Doyle admitted she questioned her before the warning.");
+    expect(a.prompts[0]).toMatch(/IN EVIDENCE[^\n]*Testimony of[\s\S]*Testimony of Officer Lena Doyle on the stand: [^\n]*questioned her before the warning/);
+  });
+});
+
+describe("L43: the plea offer and its checker stay inside this case (#15)", () => {
+  it("the offer is written from the People's file", () => {
+    expect(flowSrc).toMatch(/makeOffer[\s\S]*prosecutionFileText\(c, p\)[\s\S]*Mention only facts from the file/);
+  });
+  it("the charge summary (her age) counts as on the record", async () => {
+    const { pr } = fresh();
+    const a = new Spy();
+    await evaluate(a, vance, pr, "counter", "counter", "My client is a 61-year-old first offender.");
+    expect(a.prompts[0]).toMatch(/\[file\] The People's discovery file, charge summary: [^\n]*Ruth Vance, 61/);
+  });
+});
+
+describe("L44: the header shows a ruling as soon as it lands (#16)", () => {
+  it("motions redraw the header and the count after the ruling, and clear the filed text", () => {
+    expect(motionsSrc).toMatch(/addDoc\(p, "ruling"[\s\S]*refreshHeader\(\)[\s\S]*motions-left[\s\S]*ta\.value = ""/);
+  });
+});
+
+describe("L42: a subpoena always ends visibly (#17)", () => {
+  it("an unmatched subpoena says the return came back empty", () => {
+    const { career, pr } = fresh();
+    const r = g.applyInvestigation(vance, pr, career, "Subpoena the store's alarm vendor invoices", { kind: "none", plausible: true, subpoena: true, narration: "The clerk issues a subpoena." });
+    expect(r.inv.narration).toContain(g.EMPTY_RETURN_TEXT);
+  });
+  it("a matched one goes sealed to the court for release", () => {
+    const { career, pr } = fresh();
+    const r = g.applyInvestigation(vance, pr, career, "Subpoena the camera maintenance logs", { kind: "lead", id: "maintenance", narration: "The clerk issues a subpoena." });
+    expect(r.inv.sealed).toBe("maintenance");
+  });
+  it("the investigator is asked whether it was a subpoena", async () => {
+    const { career, pr } = fresh();
+    const a = new Spy();
+    await investigate(a, vance, pr, career, "Subpoena the camera repair logs");
+    expect(a.prompts[0]).toMatch(/"subpoena": true\|false/);
+  });
+});
+
+describe("L45: stage directions are third person for everyone (#18)", () => {
+  it("the character card says so", async () => {
+    const { career, pr } = fresh();
+    const conv = g.startConversation(vance, pr, "doyle", "interview");
+    if (typeof conv === "string") throw new Error(conv);
+    const a = new Spy();
+    await characterTurn(a, vance, pr, career, conv, "Officer, a minute?", () => {}, () => {});
+    expect(a.prompts.join("\n")).toMatch(/THIRD person.*inside the asterisks/);
+  });
+});

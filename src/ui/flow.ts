@@ -1,8 +1,8 @@
 // Saving, loading, and follow-ups: model calls a phase still needs, started after state changes
 // and never while a screen is drawing (L25).
-import { addDoc, caseStrength, pleaTierIndex } from "../engine/game";
+import { addDoc, caseStrength, pleaTierIndex, prosecutionFileText } from "../engine/game";
 import { restoreGame } from "../store/snapshot";
-import { speak } from "../harness/director";
+import { rulingsText, speak } from "../harness/director";
 import { rerender, setCareer, setPr, agent, store, cases, pr, screen, saveGame, cf } from "./state";
 
 export const save = () => { saveGame(); followUp(); };
@@ -28,7 +28,11 @@ export async function makeOffer() {
   const idx = pleaTierIndex(c, p);
   if (p.offerTier === idx) return;
   const tier = c.pleaTiers[idx];
-  const line = await speak(agent, `${c.prosecutor.name} (${c.prosecutor.style}) makes a plea offer to the defense lawyer in ${c.title}: "${tier.terms}". The prosecution's case strength is ${caseStrength(c, p)}/100 (higher = more confident). Write what the prosecutor says, 2-3 sentences, in character. Do not change the terms.`, "");
+  const line = await speak(agent, `${c.prosecutor.name} (${c.prosecutor.style}) makes a plea offer to the defense lawyer in ${c.title}: "${tier.terms}". The prosecution's case strength is ${caseStrength(c, p)}/100 (higher = more confident).
+THE PEOPLE'S FILE (the only facts of this case):
+${prosecutionFileText(c, p)}
+${rulingsText(p)}
+Write what the prosecutor says, 2-3 sentences, in character. Do not change the terms. Mention only facts from the file above, by the names it uses: no other evidence, witnesses, places or items (L43).`, "");
   if (pr !== p || p.phase !== "plea" || pleaTierIndex(c, p) !== idx) return;
   p.offerTier = idx;
   addDoc(p, "offer", "Plea offer", line ? `${tier.terms}\n\n${c.prosecutor.name}: "${line.replace(/^"|"$/g, "")}"` : tier.terms);

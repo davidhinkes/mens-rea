@@ -71,7 +71,9 @@ export function newProgress(cf: CaseFile, career: Career): CaseProgress {
   return pr;
 }
 
-export function prosecutionFileText(cf: CaseFile): string {
+export function prosecutionFileText(cf: CaseFile, pr?: CaseProgress): string {
+  // After a granted suppression motion the People's file no longer carries that evidence (L40).
+  const out = new Set(pr?.suppressed ?? []);
   const lines = [
     `CHARGE: ${cf.charge.name} (${cf.charge.code})`,
     cf.lesserCharge ? `LESSER INCLUDED: ${cf.lesserCharge.name} (${cf.lesserCharge.code})` : "",
@@ -79,7 +81,7 @@ export function prosecutionFileText(cf: CaseFile): string {
     cf.setting,
     "",
     "EVIDENCE LIST",
-    ...cf.evidence.map((e, i) => `${i + 1}. ${e.name}. ${e.description}`),
+    ...cf.evidence.map((e, i) => out.has(e.id) ? `${i + 1}. ${e.name}. SUPPRESSED by court order: inadmissible; the People may not use it or mention what it says.` : `${i + 1}. ${e.name}. ${e.description}`),
     "",
     "WITNESS LIST",
     ...cf.characters.filter((c) => !c.hidden && c.id !== cf.clientId).map((c) => `- ${c.name}, ${c.role}`),
@@ -214,9 +216,42 @@ export function trialRecord(cf: CaseFile, pr: CaseProgress) {
   // Helpful facts that came in, and damaging ones the People drew out on the stand (the jury heard those too).
   const admitted = new Set([...(pr.admitted ?? []), ...Object.values(pr.testimony ?? {}).flatMap((t) => t.harmful)]);
   const court = new Set((pr.statements ?? []).filter((s) => s.court).map((s) => s.id));
-  const all = boardItems(cf, pr).filter((b) => !b.suppressed);
-  const inEvidence = (b: (typeof all)[number]) => b.kind === "evidence" || (b.kind === "fact" && admitted.has(b.id)) || (b.kind === "statement" && court.has(b.id));
+  const all = [...boardItems(cf, pr).filter((b) => !b.suppressed), ...courtTestimony(cf, pr)];
+  const inEvidence = (b: (typeof all)[number]) => b.kind === "evidence" || b.kind === "testimony" || (b.kind === "fact" && admitted.has(b.id)) || (b.kind === "statement" && court.has(b.id));
   return { inEvidence: all.filter(inEvidence), notInEvidence: all.filter((b) => !inEvidence(b)) };
+}
+
+/**
+ * Everything each witness said on the stand, on direct and on cross, from the transcript (L41).
+ * The jury heard all of it, whether or not the witness's agent called record_statement.
+ */
+export function courtTestimony(cf: CaseFile, pr: CaseProgress) {
+  const byWitness = new Map<string, string[]>();
+  for (const conv of pr.conversations) {
+    if (conv.context !== "cross" && conv.context !== "direct") continue;
+    const name = nameOf(cf, conv.characterId);
+    const qa = byWitness.get(conv.characterId) ?? [];
+    for (const l of conv.lines) {
+      const who = l.speaker.kind === "character" ? name : l.speaker.kind === "counsel" ? "Q (the People)" : l.speaker.kind === "player" ? "Q (the defense)" : "";
+      if (who && l.text.trim()) qa.push(`${who}: ${l.text.trim()}`);
+    }
+    byWitness.set(conv.characterId, qa);
+  }
+  return [...byWitness].filter(([, qa]) => qa.some((x) => !x.startsWith("Q ("))).map(([id, qa]) => ({
+    id: `testimony_${id}`, kind: "testimony" as const, title: `Testimony of ${nameOf(cf, id)} on the stand`,
+    text: clip(qa.join(" / "), 2400), weight: 0, base: 0, suppressed: false,
+  }));
+}
+
+const nameOf = (cf: CaseFile, id: string) => cf.characters.find((c) => c.id === id)?.name ?? id;
+
+/** Keep the end of a long transcript: the cross, where the defense scored its points, comes last. */
+const clip = (t: string, n: number) => t.length <= n ? t : `… ${t.slice(t.length - n)}`;
+
+/** Motions the court granted, with their orders, as the court's own record (L40). */
+export function courtRulings(pr: CaseProgress): string[] {
+  return pr.docs.filter((d) => d.kind === "ruling" && rulingGranted(d.body))
+    .map((d) => `${d.title.replace(/^Ruling: /, "")}: GRANTED. ${d.body.split(/ORDER:\s*GRANTED\.?\s*/i)[1]?.trim() ?? ""}`.trim());
 }
 
 /** A helpful fact said on the stand, on direct or on cross: the jury heard it (D39). Once per fact. */
@@ -418,7 +453,10 @@ export function hiddenCharacters(cf: CaseFile, pr: CaseProgress) {
 export type InvestigationDecision =
   | { kind: "lead"; id: string; narration: string }
   | { kind: "person"; id: string; narration: string }
-  | { kind: "none"; plausible: boolean; narration: string };
+  | { kind: "none"; plausible: boolean; narration: string; subpoena?: boolean };
+
+/** A subpoena that matched no lead still ends: the return comes back empty, said plainly (L42). */
+export const EMPTY_RETURN_TEXT = "The custodian's return comes back a week later. Nothing in it bears on this case.";
 
 /** Apply the investigator's decision. The engine checks costs and decides what is found. */
 export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Career, ask: string, d: InvestigationDecision, rng: Rng = defaultRng):
@@ -447,7 +485,8 @@ export function applyInvestigation(cf: CaseFile, pr: CaseProgress, career: Caree
   }
   // A dead end costs nothing: discovery has no time limit (D42).
   const plausible = d.kind === "none" ? d.plausible : true;
-  const inv: Investigation = { ...base, outcome: plausible ? "none" : "refused", blocks: 0, money: 0 };
+  const emptyReturn = d.kind === "none" && plausible && d.subpoena;
+  const inv: Investigation = { ...base, ...(emptyReturn ? { narration: `${d.narration} ${EMPTY_RETURN_TEXT}` } : {}), outcome: plausible ? "none" : "refused", blocks: 0, money: 0 };
   log.push(inv);
   return { inv, found: [] };
 }

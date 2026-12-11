@@ -32,6 +32,11 @@ export function caseHeader() {
       (p.credibility ?? 0) < 0 ? h("span", null, "Credibility ", h("b", { style: { color: "var(--blood-hi)" } }, ["shaky", "damaged", "shot"][Math.min(2, -(p.credibility ?? 0) - 1)])) : null));
 }
 
+/** Redraw the header in place, after an effect lands mid-screen (L44): the meter must never lag a ruling. */
+export function refreshHeader() {
+  document.querySelector(".casehead")?.replaceWith(caseHeader());
+}
+
 export function caseScreen() {
   const p = pr!;
   const body = p.phase === "intake" ? intakeView() : p.phase === "discovery" ? discoveryView() : p.phase === "motions" ? motionsView()
