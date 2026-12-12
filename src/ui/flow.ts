@@ -2,8 +2,8 @@
 // and never while a screen is drawing (L25).
 import { addDoc, caseStrength, pleaTierIndex, prosecutionFileText } from "../engine/game";
 import { restoreGame } from "../store/snapshot";
-import { rulingsText, speak } from "../harness/director";
-import { rerender, setCareer, setPr, agent, store, cases, pr, screen, saveGame, cf } from "./state";
+import { castText, rulingsText, speak } from "../harness/director";
+import { rerender, setCareer, setPr, agent, store, cases, pr, career, screen, saveGame, cf } from "./state";
 
 export const save = () => { saveGame(); followUp(); };
 
@@ -24,11 +24,11 @@ async function once(key: string, job: () => Promise<void>) {
 
 /** The People's offer for the current tier, written once, complete (documents are append-only). */
 export async function makeOffer() {
-  const c = cf(), p = pr!;
+  const c = cf(), p = pr!, k = career;
   const idx = pleaTierIndex(c, p);
-  if (p.offerTier === idx) return;
+  if (p.offerTier === idx || !k) return;
   const tier = c.pleaTiers[idx];
-  const line = await speak(agent, `${c.prosecutor.name} (${c.prosecutor.style}) makes a plea offer to the defense lawyer in ${c.title}: "${tier.terms}". The prosecution's case strength is ${caseStrength(c, p)}/100 (higher = more confident).
+  const line = await speak(agent, `${c.prosecutor.name} (${c.prosecutor.style}) makes a plea offer to the defense lawyer in ${c.title}: "${tier.terms}". ${castText(c, k)} The prosecution's case strength is ${caseStrength(c, p)}/100 (higher = more confident).
 THE PEOPLE'S FILE (the only facts of this case):
 ${prosecutionFileText(c, p)}
 ${rulingsText(p)}

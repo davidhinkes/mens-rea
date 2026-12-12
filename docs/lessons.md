@@ -663,3 +663,45 @@ were third person.
 
 **Guard.** The card asks for third-person stage directions and never "I" or "my" inside the
 asterisks. Tests: "L45".
+
+## L46. The trial record took a detail from discovery (Dec 2026, #20)
+
+**What happened.** In discovery Teo Marsh estimated he stood 15 feet away. On direct, asked where
+he stood, he said "by the register" and gave no distance, yet the "On the record" note right after
+put the 15-foot estimate in his trial testimony. The direct's scorer said, correctly, that he never
+gave the distance, so the game showed the same detail as both in the record and missing from it.
+
+**Cause.** On the stand the witness's agent could still call `record_statement`, and wrote its
+summary from what it remembered of the case (its earlier talks with the lawyer), not from what it
+had just said. Court summaries counted as evidence, so the closing could argue a discovery-only
+fact as if the jury had heard it.
+
+**Guard.** On the stand there is no `record_statement` tool and the card doesn't ask for one; the
+transcript (`courtTestimony`, L41) is the only record of testimony. `trialRecord` leaves out court
+summaries from older saves. Tests: "L46". Rule: the record of what someone said is what they said,
+never a model's summary of it.
+
+## L47. The commentary score ran into its explanation (Dec 2026, #21)
+
+**What happened.** On the verdict page at 1600 px, the big "4/5" overlapped the first words of the
+commentary note.
+
+**Cause.** The score is a flex item, and the slash in "4/5" is a break point, so a long note
+squeezed the score to the width of "4/" (24 px for 56 px of text), and the rest spilled over the
+note.
+
+**Guard.** `.score .big` doesn't shrink or wrap (`flex: none; white-space: nowrap`), and the note
+beside it may shrink instead. Tests: "L47". Rule: a number next to flowing text gets a column that
+can't shrink.
+
+## L48. The prosecutor called the defense lawyer by the judge's name (Dec 2026, #22)
+
+**What happened.** Right after Judge Okafor's ruling, Deputy DA Strand's plea offer addressed the
+lawyer as "Mr. Okafor."
+
+**Cause.** The offer prompt named the prosecutor and, through the rulings, the judge, but never the
+defense lawyer, so the model took the only other name it had.
+
+**Guard.** `castText(cf, career)` says who is who and how to address the lawyer ("counsel" or their
+name, never the judge's). The offer and the motion narration use it. Tests: "L48". Rule: a prompt
+where a character speaks to someone names that someone.

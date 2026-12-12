@@ -208,16 +208,19 @@ export function recordStatement(cf: CaseFile, pr: CaseProgress, charId: string, 
 
 /**
  * The trial record (D39): what the jury actually heard. The People's evidence that wasn't
- * suppressed, defense facts that came out on the stand or in an admitted exhibit, and what
- * witnesses said in court. A closing argument may only argue from this (CALCRIM 222); the rest of
+ * suppressed, defense facts that came out on the stand or in an admitted exhibit, and the
+ * transcript of what witnesses said in court. A closing argument may only argue from this (CALCRIM 222); the rest of
  * the lawyer's file was never put before the jury.
  */
 export function trialRecord(cf: CaseFile, pr: CaseProgress) {
   // Helpful facts that came in, and damaging ones the People drew out on the stand (the jury heard those too).
   const admitted = new Set([...(pr.admitted ?? []), ...Object.values(pr.testimony ?? {}).flatMap((t) => t.harmful)]);
+  // What a witness said on the stand comes from the transcript (L41), never from an agent's summary
+  // of it, which can carry interview details the jury never heard (L46). Older saves may hold such
+  // summaries: they're left out of the record, as the transcript already covers that testimony.
   const court = new Set((pr.statements ?? []).filter((s) => s.court).map((s) => s.id));
-  const all = [...boardItems(cf, pr).filter((b) => !b.suppressed), ...courtTestimony(cf, pr)];
-  const inEvidence = (b: (typeof all)[number]) => b.kind === "evidence" || b.kind === "testimony" || (b.kind === "fact" && admitted.has(b.id)) || (b.kind === "statement" && court.has(b.id));
+  const all = [...boardItems(cf, pr).filter((b) => !b.suppressed && !court.has(b.id)), ...courtTestimony(cf, pr)];
+  const inEvidence = (b: (typeof all)[number]) => b.kind === "evidence" || b.kind === "testimony" || (b.kind === "fact" && admitted.has(b.id));
   return { inEvidence: all.filter(inEvidence), notInEvidence: all.filter((b) => !inEvidence(b)) };
 }
 

@@ -41,7 +41,7 @@ export function motionsView() {
             : "Too weak to win, whatever the die says.";
           const dice = fileMotion(c, p, career!, m, sc2.score, bar);
           save();
-          const nar = narrateRuling(agent, c, m, text, dice.success); // written while the die rolls
+          const nar = narrateRuling(agent, c, career!, m, text, dice.success); // written while the die rolls
           const wait = h("p", { class: "thinking" }, `${c.judge.name} rules`);
           hearing.append(wait);
           await new Promise((r) => setTimeout(r, 1400)); // a beat to read the numbers
