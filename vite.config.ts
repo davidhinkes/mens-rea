@@ -4,4 +4,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   build: { outDir: "dist", assetsInlineLimit: 0, sourcemap: false },
+  // Tests read the stylesheet as text to guard layout rules (L47).
+  test: { css: { include: [/style\.css/] } },
 });

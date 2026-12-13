@@ -400,7 +400,7 @@ describe("L39: released records can be found and reviewed", () => {
 // ---------- GitHub issues #13-#18 (Dec 11 playthrough) ----------
 
 import * as g from "../src/engine/game";
-import { evaluate, peopleCross, peopleDirect, characterTurn, investigate } from "../src/harness/director";
+import { evaluate, peopleCross, peopleDirect, characterTurn, investigate, castText } from "../src/harness/director";
 import flowSrc from "../src/ui/flow.ts?raw";
 import motionsSrc from "../src/ui/screens/motions.ts?raw";
 import type { Agent, CallOpts, Msg } from "../src/harness/agent";
@@ -527,5 +527,62 @@ describe("L45: stage directions are third person for everyone (#18)", () => {
     const a = new Spy();
     await characterTurn(a, vance, pr, career, conv, "Officer, a minute?", () => {}, () => {});
     expect(a.prompts.join("\n")).toMatch(/THIRD person.*inside the asterisks/);
+  });
+});
+
+describe("L46: the trial record holds only what was said on the stand (#20)", () => {
+  it("a witness on the stand gets no record_statement tool, and the card doesn't ask for one", async () => {
+    const { career, pr } = fresh();
+    const conv = g.startConversation(vance, pr, "teo", "direct");
+    if (typeof conv === "string") throw new Error(conv);
+    let names: string[] = [];
+    const a = new Spy();
+    const text = a.text.bind(a);
+    a.text = (i, o) => { names = (o.tools ?? []).map((t) => t.name); return text(i, o); };
+    await characterTurn(a, vance, pr, career, conv, "Where were you standing?", () => {}, () => {});
+    expect(names).toContain("reveal_fact");
+    expect(names).not.toContain("record_statement");
+    expect(a.prompts.join("\n")).not.toMatch(/call record_statement with/);
+  });
+  it("interviews still record statements", async () => {
+    const { career, pr } = fresh();
+    const conv = g.startConversation(vance, pr, "teo", "interview");
+    if (typeof conv === "string") throw new Error(conv);
+    const seen: string[] = [];
+    await characterTurn(new Spy(), vance, pr, career, conv, "Where were you standing?", () => {}, (e) => { if (e.kind === "statement") seen.push(e.text); });
+    expect(seen.length).toBe(1);
+  });
+  it("an agent's summary of court testimony (older saves) is not in evidence; the transcript is", () => {
+    const { pr } = fresh();
+    const conv = g.startConversation(vance, pr, "teo", "direct");
+    if (typeof conv === "string") throw new Error(conv);
+    g.addLine(conv, { kind: "player" }, "Where were you?");
+    g.addLine(conv, { kind: "character", id: "teo" }, "By the register. He grabbed her collar and they went down.");
+    g.recordStatement(vance, pr, "teo", "Teo testified he stood about 15 feet from the encounter.", true);
+    const rec = g.trialRecord(vance, pr);
+    const all = [...rec.inEvidence, ...rec.notInEvidence].map((b) => b.text).join("\n");
+    expect(all).not.toContain("15 feet");
+    expect(rec.inEvidence.find((b) => b.kind === "testimony")?.text).toContain("By the register");
+  });
+});
+
+import styleCss from "../src/ui/style.css?inline";
+describe("L47: the commentary score never overlaps its explanation (#21)", () => {
+  it("the score doesn't shrink or wrap", () => {
+    expect(styleCss).toMatch(/\.score \.big \{[^}]*flex: none[^}]*white-space: nowrap/);
+  });
+});
+
+describe("L48: the People address the defense lawyer, not the judge (#22)", () => {
+  it("the offer and the motion narration name who is who", () => {
+    expect(flowSrc).toMatch(/makeOffer[\s\S]*castText\(c, k\)/);
+    expect(director).toMatch(/narrateRuling[^\n]*career[\s\S]{0,200}castText\(cf, career\)/);
+  });
+  it("the cast line names the lawyer, the judge, and forbids the judge's name", () => {
+    const { career } = fresh();
+    const t = castText(vance, career);
+    expect(t).toContain("the defense lawyer is Test");
+    expect(t).toContain(`${vance.judge.name} is the judge`);
+    expect(t).toMatch(/never by the judge's/);
   });
 });

@@ -207,12 +207,11 @@ describe("D39: exhibits and the trial record", () => {
     expect(pr.strengthShift).toBe(before);
     expect(g.trialRecord(vance, pr).notInEvidence.map((b) => b.id)).toContain("f_camera_log");
   });
-  it("what a witness says on the stand is in evidence; what they said in an interview isn't", async () => {
+  it("what a witness said in an interview isn't in evidence", async () => {
     const { g, vance, pr } = await setup();
     g.recordStatement(vance, pr, "teo", "Teo says the guard grabbed Ruth's collar first.");
-    g.recordStatement(vance, pr, "teo", "On the stand, Teo says the guard grabbed Ruth's collar first.", true);
     const { inEvidence, notInEvidence } = g.trialRecord(vance, pr);
-    expect(inEvidence.filter((b) => b.kind === "statement")).toHaveLength(1);
+    expect(inEvidence.filter((b) => b.kind === "statement")).toHaveLength(0);
     expect(notInEvidence.filter((b) => b.kind === "statement")).toHaveLength(1);
   });
   it("a damaging fact the People drew out on the stand is in evidence too", async () => {

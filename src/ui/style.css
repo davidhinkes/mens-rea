@@ -193,7 +193,9 @@ body:has(.convo) #toasts { bottom: auto; top: calc(var(--safe-t) + 110px); }
 .thinking { font-style: italic; color: var(--muted); }
 .thinking::after { content: "…"; animation: blink 1.2s steps(2) infinite; }
 .score { display: flex; gap: 14px; align-items: center; }
-.score .big { font: 700 44px var(--display); color: var(--brass); line-height: 1; }
+/* The score keeps its own column: never shrink or break "4/5" under the explanation (L47). */
+.score .big { font: 700 44px var(--display); color: var(--brass); line-height: 1; flex: none; white-space: nowrap; }
+.score > :last-child { min-width: 0; }
 .offline { font: 13px var(--type); color: #e0b57a; border: 1px dashed #7a5a2e; padding: 8px 10px; margin-bottom: 14px; }
 
 /* coach feedback */
